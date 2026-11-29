@@ -166,10 +166,11 @@
       .btn-call { background: var(--gold); color: #2a1802; box-shadow: 0 10px 24px rgba(244,121,31,.3); }
       .btn-ghost { background: rgba(255,247,232,.12); color: var(--hero-ink); border: 1.5px solid rgba(255,179,102,.7); }
       /* Install button: white with the brand orange, matching the
-         site's white-and-orange look. It starts hidden and is only
-         un-hidden by the script when the browser fires
-         beforeinstallprompt; the [hidden] rule must beat .btn's
-         inline-flex display or the button would show always. */
+         site's white-and-orange look. Hidden by default; the script
+         shows it only when the browser offers installation through
+         beforeinstallprompt, and hides it again after the install
+         choice or once the app is installed. The [hidden] rule must
+         beat .btn's inline-flex display. */
       .btn-install { background: #fff; color: var(--red-deep); box-shadow: 0 10px 24px rgba(0,0,0,.3); }
       .btn-install[hidden] { display: none; }
       .hero-meta {
@@ -1599,6 +1600,7 @@
         var grandNow = t.total + feeNow;
         document.getElementById("cartCount").textContent = t.count;
         document.getElementById("cartBarTotal").textContent = fmt(grandNow) + " جنيه";
+        if (t.count > 0) document.getElementById("cartBar").style.display = "";
         document.getElementById("cartGrandTotal").textContent = fmt(grandNow) + " جنيه";
         var subtotalRow = document.getElementById("cartSubtotalRow");
         var deliveryRow = document.getElementById("cartDeliveryRow");
@@ -1758,12 +1760,29 @@
       sendOrderWa.addEventListener("click", function (e) {
         var nameOk = !!custName.value.trim();
         var phoneOk = !!custPhone.value.trim();
-        if (nameOk && phoneOk) return;
-        e.preventDefault();
-        custName.classList.toggle("invalid", !nameOk);
-        custPhone.classList.toggle("invalid", !phoneOk);
-        orderError.hidden = false;
-        (nameOk ? custPhone : custName).focus();
+        if (!nameOk || !phoneOk) {
+          e.preventDefault();
+          custName.classList.toggle("invalid", !nameOk);
+          custPhone.classList.toggle("invalid", !phoneOk);
+          orderError.hidden = false;
+          (nameOk ? custPhone : custName).focus();
+          return;
+        }
+        if (cartTotals().count === 0) { e.preventDefault(); return; }
+        // The order is sent through the native WhatsApp link, whose
+        // href renderCart has already built with the full order text.
+        // Clear only the items AFTER a short delay, so the browser
+        // first opens WhatsApp with that text — clearing synchronously
+        // here would let renderCart overwrite the href before it opens.
+        // Saved customer details (abb-customer) stay untouched.
+        setTimeout(function () {
+          Object.keys(cart).forEach(function (id) { delete cart[id]; });
+          saveCart();
+          renderCart();
+          closeCart();
+          var bar = document.getElementById("cartBar");
+          if (bar) bar.style.display = "none";
+        }, 400);
       });
 
       function openCart() { cartOverlay.classList.add("open"); cartPanel.scrollTop = 0; document.body.style.overflow = "hidden"; }
@@ -1799,34 +1818,34 @@
       // otherwise lets the native link through untouched.
 
       // ---------- Install app button (ثبّت التطبيق) ----------
-      // The button stays hidden unless the browser itself offers
-      // installation through beforeinstallprompt (Chrome/Android).
-      // Tapping it calls prompt() on the browser's own deferred
-      // event — the real system install dialog, nothing faked. The
-      // button is never shown when the page is already running as
-      // the installed app (standalone display mode), and it hides
-      // again once the prompt has been used or the app is installed.
+      // The button is hidden by default. It appears only when the
+      // browser offers installation through beforeinstallprompt
+      // (Chrome/Android); tapping it calls the deferred event's
+      // install method — the real system install dialog, nothing
+      // faked — and the button hides again after the user's choice
+      // or once the appinstalled event fires. In standalone mode
+      // (already installed) it never appears.
       var installBtn = document.getElementById("installBtn");
       var deferredInstallPrompt = null;
-      function isStandaloneApp() {
-        return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
-      }
       function hideInstallBtn() {
         deferredInstallPrompt = null;
         if (installBtn) installBtn.hidden = true;
       }
       window.addEventListener("beforeinstallprompt", function (e) {
         e.preventDefault();
-        if (isStandaloneApp()) return;
         deferredInstallPrompt = e;
         if (installBtn) installBtn.hidden = false;
       });
       if (installBtn) {
         installBtn.addEventListener("click", function () {
-          if (!deferredInstallPrompt) { installBtn.hidden = true; return; }
-          var promptEvent = deferredInstallPrompt;
-          promptEvent.prompt();
-          promptEvent.userChoice.then(function () { hideInstallBtn(); });
+          if (!deferredInstallPrompt) { hideInstallBtn(); return; }
+          var installEvent = deferredInstallPrompt;
+          deferredInstallPrompt = null;
+          installBtn.hidden = true;
+          installEvent.prompt();
+          if (installEvent.userChoice) {
+            installEvent.userChoice.then(function () { /* button stays hidden either way */ });
+          }
         });
       }
       window.addEventListener("appinstalled", hideInstallBtn);
