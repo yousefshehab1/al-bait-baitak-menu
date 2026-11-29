@@ -786,6 +786,143 @@
       }
       .lightbox-close:active { transform: scale(.94); }
 
+      /* ---------- Owner dashboard (لوحة المتابعة) ---------- */
+      /* Full-screen view opened from the small "الإدارة" link at the
+         very bottom of the footer. Gated by a 4-digit PIN that the
+         server checks before sending any data (the page only
+         remembers it in this device's localStorage, abb-dash-pin,
+         after a successful login); the numbers themselves are
+         computed in the page from the order rows returned by the
+         same-origin /api/dashboard function. */
+      .foot-admin { margin-top: 14px; }
+      .admin-link {
+        border: 0; background: transparent;
+        color: #9a8468; font-size: .85rem; font-weight: 700;
+        text-decoration: underline; text-underline-offset: 3px;
+        padding: 6px 10px; min-height: 36px;
+      }
+      .dash-overlay {
+        position: fixed; inset: 0; z-index: 85;
+        background: var(--bg);
+        display: none;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+      }
+      .dash-overlay.open { display: block; }
+      .dash-panel {
+        max-width: 1060px; margin: 0 auto;
+        padding: 0 16px calc(40px + env(safe-area-inset-bottom, 0px));
+        color: var(--ink);
+      }
+      .dash-head {
+        position: sticky; top: 0; z-index: 2;
+        background: var(--bg);
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 16px 0 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .dash-head h2 { margin: 0; font-size: 1.5rem; font-weight: 900; }
+      .dash-pin { max-width: 420px; margin: 26px auto 0; }
+      .dash-pin-title { font-size: 1.2rem; font-weight: 900; margin: 0 0 4px; text-align: center; }
+      .dash-pin-sub { color: var(--ink-soft); font-weight: 600; margin: 0 0 18px; text-align: center; font-size: .95rem; }
+      .dash-pin .order-field { margin-bottom: 12px; }
+      .pin-input { letter-spacing: .4em; text-align: center; font-size: 1.3rem; font-weight: 900; }
+      .dash-error {
+        color: var(--red); font-weight: 800; font-size: .95rem;
+        margin: 0 0 12px; text-align: center;
+      }
+      @media (prefers-color-scheme: dark) { .dash-error { color: var(--gold-soft); } }
+      .dash-error[hidden] { display: none; }
+      .dash-cancel {
+        display: block; width: 100%;
+        margin-top: 10px; padding: 8px;
+        border: 0; background: transparent;
+        color: var(--ink-soft); font-weight: 800; font-size: .98rem;
+        text-decoration: underline; text-underline-offset: 3px;
+      }
+      .dash-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 6px; }
+      .btn-refresh {
+        min-height: 44px;
+        padding: 8px 22px;
+        border: 0; border-radius: 999px;
+        background: var(--red); color: #fff;
+        font-size: .98rem; font-weight: 800;
+        box-shadow: 0 8px 20px rgba(232,93,4,.28);
+      }
+      .btn-refresh:active { transform: scale(.97); }
+      .btn-refresh.ghost {
+        background: var(--surface-2); color: var(--ink);
+        border: 1.5px solid var(--line);
+        box-shadow: none;
+      }
+      /* "طلبات جديدة" badge: appears next to the refresh button
+         when the 30-second poll sees the order count grow; stays
+         until the owner taps "تحديث". */
+      .dash-new-badge {
+        display: inline-flex; align-items: center;
+        min-height: 44px;
+        padding: 6px 18px;
+        border-radius: 999px;
+        background: var(--gold); color: #2a1802;
+        font-size: .98rem; font-weight: 900;
+        box-shadow: 0 8px 20px rgba(244,121,31,.3);
+      }
+      .dash-new-badge[hidden] { display: none; }
+      .dash-status { color: var(--ink-soft); font-weight: 700; margin: 10px 0 0; }
+      .dash-status[hidden] { display: none; }
+      .dash-stats {
+        display: grid; gap: 12px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-top: 16px;
+      }
+      @media (min-width: 720px) { .dash-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+      @media (min-width: 1020px) { .dash-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+      .stat-card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        box-shadow: var(--shadow);
+        padding: 14px 16px;
+        min-width: 0;
+      }
+      .stat-num { font-size: 1.65rem; font-weight: 900; color: var(--red-deep); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      @media (prefers-color-scheme: dark) { .stat-num { color: var(--gold-soft); } }
+      .stat-lbl { color: var(--ink-soft); font-weight: 700; font-size: .9rem; }
+      .dash-sec-title {
+        margin: 26px 0 10px;
+        font-size: 1.2rem; font-weight: 900;
+        padding-bottom: 4px;
+        border-bottom: 3px solid var(--gold);
+        display: inline-block;
+      }
+      .dash-empty { text-align: center; color: var(--ink-soft); font-weight: 700; padding: 26px 8px; margin: 0; }
+      .dash-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 9px 2px;
+        border-bottom: 1px dashed var(--line);
+        font-weight: 700;
+      }
+      .dash-row:last-child { border-bottom: 0; }
+      .dash-row .dash-row-name { min-width: 0; }
+      .dash-row .dash-row-val { font-weight: 900; color: var(--red-deep); white-space: nowrap; }
+      @media (prefers-color-scheme: dark) { .dash-row .dash-row-val { color: var(--gold-soft); } }
+      .dash-order {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+        background: var(--surface-2);
+      }
+      .dash-order-top {
+        display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+        font-weight: 900; font-size: .95rem; margin-bottom: 4px;
+      }
+      .dash-order-top .dash-order-total { color: var(--red-deep); white-space: nowrap; }
+      @media (prefers-color-scheme: dark) { .dash-order-top .dash-order-total { color: var(--gold-soft); } }
+      .dash-order-meta { color: var(--ink-soft); font-weight: 700; font-size: .9rem; }
+      .dash-order-items { font-size: .92rem; font-weight: 600; margin-top: 4px; }
+
       /* ---------- Footer ---------- */
       footer { margin-top: 48px; background: #120b06; color: #f3e3c2; }
       .foot-photo { width: 100%; max-height: 340px; object-fit: cover; opacity: .92; }
@@ -899,6 +1036,7 @@
           </a>
         </div>
         <p class="foot-note">كل الأسعار بالجنيه المصري — منيو مطعم البيت بيتك، شرشابة سنباط</p>
+        <p class="foot-admin"><button type="button" class="admin-link" id="adminLink">الإدارة</button></p>
       </div>
     </footer>
 
@@ -1010,6 +1148,51 @@
           <div class="opt-pills" id="stylePills" role="group" aria-labelledby="styleLabel"></div>
         </div>
         <button type="button" class="opt-confirm" id="optionsConfirm">أضف للطلب</button>
+      </div>
+    </div>
+
+    <div class="dash-overlay" id="dashOverlay" role="dialog" aria-modal="true" aria-label="لوحة المتابعة">
+      <div class="dash-panel">
+        <div class="dash-head">
+          <h2>لوحة المتابعة</h2>
+          <button type="button" class="cart-close" id="dashClose" aria-label="إغلاق لوحة المتابعة">×</button>
+        </div>
+
+        <div class="dash-pin" id="dashPinUnlock" hidden>
+          <p class="dash-pin-title">اكتب الرقم السري</p>
+          <p class="dash-pin-sub">لوحة المتابعة مقفولة — اكتب الرقم السري عشان تفتحها.</p>
+          <div class="order-field">
+            <label for="pinEnter">الرقم السري</label>
+            <input id="pinEnter" class="pin-input" type="password" inputmode="numeric" maxlength="4" autocomplete="off" />
+          </div>
+          <p class="dash-error" id="pinUnlockError" role="alert" hidden></p>
+          <button type="button" class="opt-confirm" id="pinUnlockBtn">فتح</button>
+        </div>
+
+        <div id="dashContent" hidden>
+          <div class="dash-actions">
+            <button type="button" class="btn-refresh" id="dashRefresh">تحديث</button>
+            <span class="dash-new-badge" id="dashNewBadge" hidden>طلبات جديدة</span>
+          </div>
+          <p class="dash-status" id="dashStatus" hidden>جاري تحميل البيانات…</p>
+          <p class="dash-error" id="dashLoadError" role="alert" hidden>تعذر تحميل البيانات — جرّب التحديث</p>
+          <div class="dash-stats">
+            <div class="stat-card"><div class="stat-num" id="statOrders">0</div><div class="stat-lbl">إجمالي الطلبات</div></div>
+            <div class="stat-card"><div class="stat-num" id="statCustomers">0</div><div class="stat-lbl">عدد العملاء</div></div>
+            <div class="stat-card"><div class="stat-num" id="statSales">0 جنيه</div><div class="stat-lbl">إجمالي المبيعات</div></div>
+            <div class="stat-card"><div class="stat-num" id="statToday">0</div><div class="stat-lbl">طلبات اليوم</div></div>
+            <div class="stat-card"><div class="stat-num" id="statAvg">0 جنيه</div><div class="stat-lbl">متوسط قيمة الطلب</div></div>
+          </div>
+          <p class="dash-empty" id="dashEmpty" hidden>لسه مفيش طلبات</p>
+          <div id="dashSections" hidden>
+            <h3 class="dash-sec-title">أكتر الأصناف طلبًا</h3>
+            <div id="dashTopItems"></div>
+            <h3 class="dash-sec-title">الطلبات حسب القرية</h3>
+            <div id="dashVillages"></div>
+            <h3 class="dash-sec-title">آخر الطلبات</h3>
+            <div id="dashRecent"></div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -1911,22 +2094,20 @@
         } catch (err) { /* storage unavailable: ordering still works */ }
       }
       // Restaurant-side order log: posts each sent order to the
-      // restaurant's sheet endpoint so the owner can see every
-      // customer's orders by phone number. Strictly fire-and-forget —
-      // any failure (offline, slow network, endpoint down) is
+      // same-origin /api/log-order function, which records it in
+      // the restaurant's order log server-side — no secret of any
+      // kind lives in this page. Strictly fire-and-forget — any
+      // failure (offline, slow network, endpoint down) is
       // swallowed and the order flow continues untouched.
-      var ORDER_LOG_URL = "https://script.google.com/macros/s/AKfycbxt6y080fw-QSQqMOgoJDeSMJhsTsVYXwKAh9xygJj5EK3BktFlZzYuu0L1cPxiTGwo/exec";
       function logOrderToRestaurant(order) {
         try {
           var itemsStr = (order.items || []).map(function (it) {
             return it.name + " × " + it.qty + " — " + fmt((it.price || 0) * (it.qty || 0)) + " جنيه";
           }).join("؛ ");
-          fetch(ORDER_LOG_URL, {
+          fetch("/api/log-order", {
             method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "text/plain" },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              token: "3581aebbb3f1d1ef1074becaba080511",
               date: order.date,
               name: order.name,
               phone: order.phone,
@@ -2028,6 +2209,289 @@
       // exception: the order-send link's validation handler above, which
       // only ever blocks the tap when name/mobile are still empty and
       // otherwise lets the native link through untouched.
+
+      // ---------- Owner dashboard (لوحة المتابعة) ----------
+      // Opened from the small "الإدارة" link at the bottom of the
+      // footer. A 4-digit PIN gates it: the PIN itself lives on the
+      // server, which checks it before sending any data — the page
+      // only remembers it in this device's localStorage
+      // (abb-dash-pin) after a successful login, so it is not asked
+      // again on this device. Changing the PIN is done server-side.
+      // The numbers come from the restaurant's order log via the
+      // same-origin /api/dashboard function, and every stat is
+      // computed here from the returned rows:
+      // [date, name, phone, address, village, items, total, delivery, note].
+      var DASH_PIN_KEY = "abb-dash-pin";
+      var dashOverlay = document.getElementById("dashOverlay");
+      var dashPinUnlock = document.getElementById("dashPinUnlock");
+      var dashContent = document.getElementById("dashContent");
+      var dashStatus = document.getElementById("dashStatus");
+      var dashLoadError = document.getElementById("dashLoadError");
+      var dashNewBadge = document.getElementById("dashNewBadge");
+      var dashAuthPin = "";
+      var dashKnownCount = null;
+      var dashPollTimer = null;
+      function getDashPin() {
+        try { return localStorage.getItem(DASH_PIN_KEY) || ""; } catch (err) { return ""; }
+      }
+      function setDashPin(pin) {
+        try { localStorage.setItem(DASH_PIN_KEY, pin); } catch (err) { /* storage unavailable */ }
+      }
+      function clearDashPin() {
+        try { localStorage.removeItem(DASH_PIN_KEY); } catch (err) { /* storage unavailable */ }
+      }
+      function isValidPin(pin) { return /^\d{4}$/.test(pin || ""); }
+      function showDashError(el, msg) { el.textContent = msg; el.hidden = !msg; }
+      function showDashView(view) {
+        dashPinUnlock.hidden = view !== "unlock";
+        dashContent.hidden = view !== "content";
+      }
+      function openDashboard() {
+        dashOverlay.classList.add("open");
+        dashOverlay.scrollTop = 0;
+        document.body.style.overflow = "hidden";
+        showDashError(document.getElementById("pinUnlockError"), "");
+        document.getElementById("pinEnter").value = "";
+        dashNewBadge.hidden = true;
+        var savedPin = getDashPin();
+        if (savedPin) {
+          // A PIN that already logged in successfully on this
+          // device: go straight to the data with it. If the server
+          // rejects it, loadDashboardData falls back to the PIN
+          // prompt with the wrong-PIN message.
+          dashAuthPin = savedPin;
+          showDashView("content");
+          loadDashboardData();
+          startDashPolling();
+        } else {
+          showDashView("unlock");
+          document.getElementById("pinEnter").focus();
+        }
+      }
+      function closeDashboard() {
+        if (!dashOverlay.classList.contains("open")) return;
+        dashOverlay.classList.remove("open");
+        stopDashPolling();
+        if (!cartOverlay.classList.contains("open") && !ordersOverlay.classList.contains("open") && !weightOverlay.classList.contains("open") && !optionsOverlay.classList.contains("open")) {
+          document.body.style.overflow = "";
+        }
+      }
+      document.getElementById("adminLink").addEventListener("click", openDashboard);
+      document.getElementById("dashClose").addEventListener("click", closeDashboard);
+      document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDashboard(); });
+      document.getElementById("pinUnlockBtn").addEventListener("click", function () {
+        var entered = document.getElementById("pinEnter").value.trim();
+        var err = document.getElementById("pinUnlockError");
+        if (!isValidPin(entered)) {
+          showDashError(err, "الرقم السري لازم يكون ٤ أرقام");
+          return;
+        }
+        showDashError(err, "");
+        dashAuthPin = entered;
+        // The server decides: loadDashboardData remembers the PIN
+        // on this device only after a successful response, and a
+        // 401 lands back here with "الرقم السري غلط — حاول تاني".
+        loadDashboardData(true);
+      });
+      document.getElementById("dashRefresh").addEventListener("click", function () {
+        dashNewBadge.hidden = true;
+        // A manual refresh re-baselines the order count, so the
+        // poll does not beep for orders this refresh already shows.
+        dashKnownCount = null;
+        loadDashboardData();
+      });
+
+      // Totals arrive as strings like "505 جنيه" — pull the number
+      // out (folding Arabic-Indic digits first, just in case).
+      function parseMoney(s) {
+        var t = String(s == null ? "" : s)
+          .replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 1632); })
+          .replace(/[۰-۹]/g, function (c) { return String(c.charCodeAt(0) - 1776); })
+          .replace(/,/g, "")
+          .replace(/[^0-9.]/g, "");
+        var n = parseFloat(t);
+        return isNaN(n) ? 0 : n;
+      }
+      function isTodayStr(ds) {
+        var d = new Date(ds);
+        if (isNaN(d.getTime())) return false;
+        var now = new Date();
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+      }
+      // Items strings look like "كفتة — ربع كيلو × 2 — 350 جنيه؛ رغيف عيش × 1 — 2 جنيه"
+      function countItemsInto(itemsStr, counts) {
+        if (!itemsStr) return;
+        String(itemsStr).split("؛").forEach(function (seg) {
+          seg = seg.trim();
+          if (!seg) return;
+          var m = seg.match(/^(.*?)\s*×\s*([0-9]+)/);
+          if (m) {
+            var name = m[1].trim();
+            var q = parseInt(m[2], 10) || 0;
+            if (name && q > 0) counts[name] = (counts[name] || 0) + q;
+          } else {
+            counts[seg] = (counts[seg] || 0) + 1;
+          }
+        });
+      }
+      function escHtml(s) {
+        return String(s == null ? "" : s)
+          .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+      function renderDashboard(rows) {
+        var totalOrders = rows.length;
+        var phones = {};
+        var sales = 0;
+        var todayCount = 0;
+        var itemCounts = {};
+        var villageCounts = {};
+        rows.forEach(function (r) {
+          var phone = String(r[2] == null ? "" : r[2]).trim();
+          if (phone) phones[phone] = true;
+          sales += parseMoney(r[6]);
+          if (isTodayStr(r[0])) todayCount++;
+          countItemsInto(r[5], itemCounts);
+          var village = String(r[4] == null ? "" : r[4]).trim() || "—";
+          villageCounts[village] = (villageCounts[village] || 0) + 1;
+        });
+        document.getElementById("statOrders").textContent = fmt(totalOrders);
+        document.getElementById("statCustomers").textContent = fmt(Object.keys(phones).length);
+        document.getElementById("statSales").textContent = fmt(Math.round(sales)) + " جنيه";
+        document.getElementById("statToday").textContent = fmt(todayCount);
+        document.getElementById("statAvg").textContent = (totalOrders ? fmt(Math.round(sales / totalOrders)) : "0") + " جنيه";
+        document.getElementById("dashEmpty").hidden = totalOrders > 0;
+        document.getElementById("dashSections").hidden = totalOrders === 0;
+        if (!totalOrders) return;
+        var top = Object.keys(itemCounts).map(function (name) {
+          return { name: name, qty: itemCounts[name] };
+        }).sort(function (a, b) { return b.qty - a.qty; }).slice(0, 5);
+        document.getElementById("dashTopItems").innerHTML = top.length ? top.map(function (t) {
+          return '<div class="dash-row"><span class="dash-row-name">' + escHtml(t.name) + '</span><span class="dash-row-val">× ' + fmt(t.qty) + "</span></div>";
+        }).join("") : '<p class="dash-empty">لسه مفيش أصناف</p>';
+        var villages = Object.keys(villageCounts).map(function (name) {
+          return { name: name, count: villageCounts[name] };
+        }).sort(function (a, b) { return b.count - a.count; });
+        document.getElementById("dashVillages").innerHTML = villages.map(function (v) {
+          return '<div class="dash-row"><span class="dash-row-name">' + escHtml(v.name) + '</span><span class="dash-row-val">' + fmt(v.count) + " طلب</span></div>";
+        }).join("");
+        var recent = rows.slice(-20).reverse();
+        document.getElementById("dashRecent").innerHTML = recent.map(function (r) {
+          return '<div class="dash-order">' +
+            '<div class="dash-order-top"><span>' + escHtml(fmtOrderDate(r[0])) + '</span><span class="dash-order-total">' + escHtml(r[6] || "") + "</span></div>" +
+            '<div class="dash-order-meta">' + escHtml(r[1] || "") + ' — <span dir="ltr">' + escHtml(r[2] || "") + "</span></div>" +
+            '<div class="dash-order-items">' + escHtml(r[5] || "") + "</div>" +
+            "</div>";
+        }).join("");
+      }
+      // Dashboard data comes from the same-origin /api/dashboard
+      // function: the PIN is POSTed as JSON and the server checks
+      // it before returning the order rows — no secret of any kind
+      // lives in this page. A 401 means the PIN is wrong: forget it
+      // on this device and ask again. Silent loads (the 30-second
+      // poll) skip the loading label and never flash the error
+      // state; a manual load that fails lands on it.
+      var dashLoading = false;
+      function loadDashboardData(isAuthAttempt, silent) {
+        if (dashLoading || !dashAuthPin) return;
+        dashLoading = true;
+        if (!silent) {
+          dashStatus.hidden = false;
+          dashLoadError.hidden = true;
+        }
+        fetch("/api/dashboard", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: dashAuthPin })
+        }).then(function (res) {
+          if (res.status === 401) {
+            var err401 = new Error("wrong pin");
+            err401.dashWrongPin = true;
+            throw err401;
+          }
+          if (!res.ok) throw new Error("dashboard load failed");
+          return res.json();
+        }).then(function (data) {
+          if (!data || !data.ok || !Array.isArray(data.rows)) throw new Error("bad dashboard data");
+          return data.rows;
+        }).then(function (rows) {
+          dashLoading = false;
+          dashStatus.hidden = true;
+          // Successful response: remember the PIN on this device
+          // so it is not asked again here.
+          setDashPin(dashAuthPin);
+          showDashView("content");
+          startDashPolling();
+          noteDashboardCount(rows.length);
+          dashLoadError.hidden = true;
+          renderDashboard(rows);
+        }).catch(function (err) {
+          dashLoading = false;
+          dashStatus.hidden = true;
+          if (err && err.dashWrongPin) {
+            clearDashPin();
+            dashAuthPin = "";
+            stopDashPolling();
+            document.getElementById("pinEnter").value = "";
+            showDashView("unlock");
+            showDashError(document.getElementById("pinUnlockError"), "الرقم السري غلط — حاول تاني");
+            document.getElementById("pinEnter").focus();
+          } else if (silent) {
+            /* poll failed quietly: the next tick retries */
+          } else if (isAuthAttempt) {
+            showDashError(document.getElementById("pinUnlockError"), "تعذر تحميل البيانات — جرّب التحديث");
+          } else {
+            dashLoadError.hidden = false;
+          }
+        });
+      }
+      // Live new-order alert: while the dashboard is open, the poll
+      // re-fetches every 30 seconds; when the total order count
+      // grows, beep and show the "طلبات جديدة" badge until the
+      // owner taps "تحديث".
+      function noteDashboardCount(count) {
+        if (dashKnownCount !== null && count > dashKnownCount) {
+          dashNewBadge.hidden = false;
+          playDashBeep();
+        }
+        dashKnownCount = count;
+      }
+      function startDashPolling() {
+        if (dashPollTimer) return;
+        dashPollTimer = setInterval(function () {
+          if (!dashOverlay.classList.contains("open") || dashContent.hidden || !dashAuthPin) return;
+          loadDashboardData(false, true);
+        }, 30000);
+      }
+      function stopDashPolling() {
+        if (dashPollTimer) { clearInterval(dashPollTimer); dashPollTimer = null; }
+      }
+      // Short beep from a WebAudio oscillator — no audio file. Two
+      // quick sine blips; any failure (no AudioContext, autoplay
+      // policy) is swallowed, the badge still shows.
+      var dashAudioCtx = null;
+      function playDashBeep() {
+        try {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          if (!dashAudioCtx) dashAudioCtx = new AC();
+          if (dashAudioCtx.state === "suspended") dashAudioCtx.resume();
+          var t0 = dashAudioCtx.currentTime;
+          [0, 0.22].forEach(function (off) {
+            var osc = dashAudioCtx.createOscillator();
+            var gain = dashAudioCtx.createGain();
+            osc.type = "sine";
+            osc.frequency.value = 880;
+            gain.gain.setValueAtTime(0.0001, t0 + off);
+            gain.gain.exponentialRampToValueAtTime(0.25, t0 + off + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.18);
+            osc.connect(gain);
+            gain.connect(dashAudioCtx.destination);
+            osc.start(t0 + off);
+            osc.stop(t0 + off + 0.2);
+          });
+        } catch (err) { /* no audio: the badge still shows */ }
+      }
 
       // ---------- Install app button (ثبّت التطبيق) ----------
       // The button is hidden by default. It appears only when the
