@@ -1477,12 +1477,21 @@
       var lightbox = document.getElementById("lightbox");
       var lightboxImg = document.getElementById("lightboxImg");
       var lightboxCap = document.getElementById("lightboxCap");
+      // True while the history entry pushed by openLightbox is still
+      // on the stack. Pressing the phone's back button then fires
+      // popstate and must close ONLY the photo, never leave the site.
+      var lightboxHistoryPushed = false;
       function openLightbox(src, name) {
+        var wasOpen = lightbox.classList.contains("open");
         lightboxImg.setAttribute("src", src);
         lightboxImg.setAttribute("alt", name || "");
         lightboxCap.textContent = name || "";
         lightbox.classList.add("open");
         document.body.style.overflow = "hidden";
+        if (!wasOpen) {
+          history.pushState({ lightbox: true }, "");
+          lightboxHistoryPushed = true;
+        }
       }
       function closeLightbox() {
         if (!lightbox.classList.contains("open")) return;
@@ -1491,7 +1500,23 @@
         if (!cartOverlay.classList.contains("open") && !weightOverlay.classList.contains("open") && !optionsOverlay.classList.contains("open")) {
           document.body.style.overflow = "";
         }
+        // Closed via the × button, the backdrop, or Escape: drop the
+        // pushed history entry so a later back press behaves as
+        // before. The popstate that this fires finds the lightbox
+        // already closed (and the flag cleared) and does nothing.
+        if (lightboxHistoryPushed) {
+          lightboxHistoryPushed = false;
+          history.back();
+        }
       }
+      window.addEventListener("popstate", function () {
+        // The user pressed back while the photo was open: that press
+        // already consumed the pushed entry, so just close the photo
+        // and stay on the page.
+        if (!lightbox.classList.contains("open")) return;
+        lightboxHistoryPushed = false;
+        closeLightbox();
+      });
       document.addEventListener("click", function (e) {
         var ph = e.target && e.target.closest ? e.target.closest("[data-photo]") : null;
         if (!ph) return;
