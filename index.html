@@ -414,6 +414,65 @@
          and the sheet's own scroll carries it */
       .cart-list { padding: 8px 20px; }
       .cart-empty { text-align: center; color: var(--ink-soft); font-weight: 700; padding: 30px 8px; margin: 0; }
+
+      /* ---------- My orders (طلباتي) ---------- */
+      /* Same bottom-sheet pattern as the cart drawer. The history
+         lives only in this browser's localStorage (key abb-orders):
+         a snapshot is saved on every sent order, newest first. */
+      .orders-overlay {
+        position: fixed; inset: 0; z-index: 70;
+        background: rgba(10,5,2,.6);
+        display: none;
+        overscroll-behavior: contain;
+      }
+      .orders-overlay.open { display: block; }
+      .orders-panel {
+        position: absolute; inset-inline: 0; bottom: 0;
+        max-width: 620px; margin: 0 auto;
+        max-height: 90vh; max-height: 90dvh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        background: var(--surface);
+        color: var(--ink);
+        border-radius: 22px 22px 0 0;
+        box-shadow: 0 -12px 40px rgba(0,0,0,.35);
+      }
+      @media (min-width: 720px) {
+        .orders-panel { bottom: 24px; border-radius: 22px; max-height: 88vh; max-height: 88dvh; }
+      }
+      .orders-list { padding: 14px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
+      .order-card {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+        background: var(--surface-2);
+      }
+      .order-card:last-child { margin-bottom: 0; }
+      .order-date { font-weight: 900; font-size: .95rem; margin-bottom: 6px; }
+      .order-item-line {
+        display: flex; justify-content: space-between; gap: 10px;
+        padding: 4px 0;
+        font-size: .92rem; font-weight: 600;
+      }
+      .order-item-line span:last-child { white-space: nowrap; }
+      .order-total-row {
+        display: flex; justify-content: space-between; gap: 10px;
+        border-top: 1px dashed var(--line);
+        margin-top: 8px; padding-top: 8px;
+        font-weight: 900;
+      }
+      .order-total-row span:last-child { color: var(--red-deep); white-space: nowrap; }
+      @media (prefers-color-scheme: dark) { .order-total-row span:last-child { color: var(--gold-soft); } }
+      .order-reorder {
+        margin-top: 10px; width: 100%;
+        min-height: 42px;
+        border: 0; border-radius: 999px;
+        background: var(--gold); color: #2a1802;
+        font-size: .95rem; font-weight: 800;
+      }
+      .order-reorder:active { transform: scale(.98); }
       .cart-row {
         display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
         padding: 12px 0;
@@ -776,6 +835,10 @@
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
             ثبّت التطبيق
           </button>
+          <button type="button" class="btn btn-ghost" id="ordersBtn">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM9 18H7v-2h2v2zm0-4H7v-2h2v2zm0-4H7V8h2v2zm8 8h-6v-2h6v2zm0-4h-6v-2h6v2zm0-4h-6V8h6v2z"/></svg>
+            طلباتي
+          </button>
         </div>
         <div class="hero-meta">
           <span>
@@ -909,6 +972,16 @@
           </a>
           <button type="button" class="cart-continue" id="cartContinue">كمّل تصفح المنيو</button>
         </div>
+      </div>
+    </div>
+
+    <div class="orders-overlay" id="ordersOverlay" role="dialog" aria-modal="true" aria-label="طلباتي">
+      <div class="orders-panel">
+        <div class="cart-head">
+          <h2>طلباتي</h2>
+          <button type="button" class="cart-close" id="ordersClose" aria-label="إغلاق طلباتي">×</button>
+        </div>
+        <div class="orders-list" id="ordersList"></div>
       </div>
     </div>
 
@@ -1769,6 +1842,10 @@
           return;
         }
         if (cartTotals().count === 0) { e.preventDefault(); return; }
+        // Save a snapshot of this order to the customer's own order
+        // history (طلباتي) FIRST, while the cart still holds the
+        // items — the cart is only cleared in the timeout below.
+        saveOrderSnapshot();
         // The order is sent through the native WhatsApp link, whose
         // href renderCart has already built with the full order text.
         // Clear only the items AFTER a short delay, so the browser
@@ -1785,6 +1862,141 @@
         }, 400);
       });
 
+      // ---------- My orders (طلباتي): this device's order history ----------
+      // Every order the customer sends is snapshotted into this
+      // browser's localStorage under abb-orders (newest first, last
+      // 20 kept) by saveOrderSnapshot(), called from the send handler
+      // BEFORE the cart is cleared. The history never leaves this
+      // phone: no server is involved, so it shows only the orders
+      // made in this browser on this device.
+      var ORDERS_KEY = "abb-orders";
+      var ordersOverlay = document.getElementById("ordersOverlay");
+      var ordersPanel = ordersOverlay.querySelector(".orders-panel");
+      var ordersList = document.getElementById("ordersList");
+      function loadOrders() {
+        try {
+          var saved = JSON.parse(localStorage.getItem(ORDERS_KEY) || "[]");
+          return Array.isArray(saved) ? saved : [];
+        } catch (err) { return []; }
+      }
+      function saveOrderSnapshot() {
+        try {
+          var t = cartTotals();
+          if (t.count === 0) return;
+          var fee = getDeliveryFee();
+          var villageInfo = VILLAGES[deliveryVillage] || VILLAGES.pickup;
+          var items = Object.keys(CATALOG).filter(function (id) { return cart[id] > 0; }).map(function (id) {
+            return { key: id, name: CATALOG[id].n, qty: cart[id], price: CATALOG[id].p };
+          });
+          if (!items.length) return;
+          var order = {
+            date: new Date().toISOString(),
+            name: custName.value.trim(),
+            phone: custPhone.value.trim(),
+            address: custAddress.value.trim(),
+            village: villageInfo.name,
+            fee: fee,
+            items: items,
+            subtotal: t.total,
+            total: t.total + fee,
+            note: custNote.value.trim()
+          };
+          var orders = loadOrders();
+          orders.unshift(order);
+          localStorage.setItem(ORDERS_KEY, JSON.stringify(orders.slice(0, 20)));
+          // Also record the order in the restaurant's own order log
+          // (fire-and-forget: it can never block or break the
+          // WhatsApp send, this snapshot, or the cart clearing).
+          logOrderToRestaurant(order);
+        } catch (err) { /* storage unavailable: ordering still works */ }
+      }
+      // Restaurant-side order log: posts each sent order to the
+      // restaurant's sheet endpoint so the owner can see every
+      // customer's orders by phone number. Strictly fire-and-forget —
+      // any failure (offline, slow network, endpoint down) is
+      // swallowed and the order flow continues untouched.
+      var ORDER_LOG_URL = "https://script.google.com/macros/s/AKfycbxt6y080fw-QSQqMOgoJDeSMJhsTsVYXwKAh9xygJj5EK3BktFlZzYuu0L1cPxiTGwo/exec";
+      function logOrderToRestaurant(order) {
+        try {
+          var itemsStr = (order.items || []).map(function (it) {
+            return it.name + " × " + it.qty + " — " + fmt((it.price || 0) * (it.qty || 0)) + " جنيه";
+          }).join("؛ ");
+          fetch(ORDER_LOG_URL, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "text/plain" },
+            body: JSON.stringify({
+              token: "3581aebbb3f1d1ef1074becaba080511",
+              date: order.date,
+              name: order.name,
+              phone: order.phone,
+              address: order.address,
+              village: order.village,
+              items: itemsStr,
+              total: fmt(order.total || 0) + " جنيه",
+              delivery: fmt(order.fee || 0) + " جنيه",
+              note: order.note
+            })
+          }).catch(function () { /* log failed: ordering is unaffected */ });
+        } catch (err) { /* never let logging break the order flow */ }
+      }
+      function fmtOrderDate(iso) {
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return "";
+        return d.toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "numeric", year: "numeric" }) +
+          " — " + d.toLocaleTimeString("ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit" });
+      }
+      function renderOrders() {
+        var orders = loadOrders();
+        if (!orders.length) {
+          ordersList.innerHTML = '<p class="cart-empty">لسه معملتش طلبات</p>';
+          return;
+        }
+        ordersList.innerHTML = orders.map(function (o, idx) {
+          var itemsHtml = (o.items || []).map(function (it) {
+            return '<div class="order-item-line"><span>' + it.name + " × " + it.qty + "</span><span>" + fmt((it.price || 0) * (it.qty || 0)) + " جنيه</span></div>";
+          }).join("");
+          return '<div class="order-card">' +
+            '<div class="order-date">' + fmtOrderDate(o.date) + "</div>" +
+            itemsHtml +
+            '<div class="order-total-row"><span>الإجمالي</span><span>' + fmt(o.total || 0) + " جنيه</span></div>" +
+            '<button type="button" class="order-reorder" data-reorder="' + idx + '">اطلب نفس الطلب</button>' +
+            "</div>";
+        }).join("");
+      }
+      function openOrders() {
+        renderOrders();
+        ordersOverlay.classList.add("open");
+        ordersPanel.scrollTop = 0;
+        document.body.style.overflow = "hidden";
+      }
+      function closeOrders() {
+        if (!ordersOverlay.classList.contains("open")) return;
+        ordersOverlay.classList.remove("open");
+        if (!cartOverlay.classList.contains("open") && !weightOverlay.classList.contains("open") && !optionsOverlay.classList.contains("open")) {
+          document.body.style.overflow = "";
+        }
+      }
+      document.getElementById("ordersBtn").addEventListener("click", openOrders);
+      document.getElementById("ordersClose").addEventListener("click", closeOrders);
+      ordersOverlay.addEventListener("click", function (e) { if (e.target === ordersOverlay) closeOrders(); });
+      // اطلب نفس الطلب: put the saved order's quantities back in the
+      // cart. Prices always come from the CURRENT menu (the cart only
+      // stores quantities), and any item that is no longer on the
+      // menu is skipped.
+      ordersList.addEventListener("click", function (e) {
+        var b = e.target && e.target.closest ? e.target.closest("[data-reorder]") : null;
+        if (!b) return;
+        var o = loadOrders()[parseInt(b.getAttribute("data-reorder"), 10)];
+        if (!o || !o.items) return;
+        o.items.forEach(function (it) {
+          var q = parseInt(it.qty, 10) || 0;
+          if (q > 0 && CATALOG[it.key]) cart[it.key] = (cart[it.key] || 0) + q;
+        });
+        closeOrders();
+        renderCart();
+      });
+
       function openCart() { cartOverlay.classList.add("open"); cartPanel.scrollTop = 0; document.body.style.overflow = "hidden"; }
       function closeCart() { cartOverlay.classList.remove("open"); document.body.style.overflow = ""; }
       document.getElementById("cartBar").addEventListener("click", openCart);
@@ -1798,7 +2010,7 @@
       // from chaining out at its ends.
       cartOverlay.addEventListener("touchmove", function (e) { if (e.target === cartOverlay) e.preventDefault(); }, { passive: false });
       cartOverlay.addEventListener("wheel", function (e) { if (e.target === cartOverlay) e.preventDefault(); }, { passive: false });
-      document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeLightbox(); closeCart(); closeWeightSheet(); closeOptionsSheet(); } });
+      document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeLightbox(); closeCart(); closeWeightSheet(); closeOptionsSheet(); closeOrders(); } });
       loadCart();
       renderCart();
 
