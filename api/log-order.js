@@ -27,7 +27,8 @@ module.exports = async (req, res) => {
     items: b.items || '',
     total: b.total || '',
     delivery: b.delivery || '',
-    note: b.note || ''
+    note: b.note || '',
+    orderNo: b.orderNo || ''
   };
   try {
     const r = await fetch(url, {
