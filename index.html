@@ -920,6 +920,12 @@
       }
       .dash-order-top .dash-order-total { color: var(--red-deep); white-space: nowrap; }
       @media (prefers-color-scheme: dark) { .dash-order-top .dash-order-total { color: var(--gold-soft); } }
+      .dash-order-num {
+        background: var(--gold); color: #2a1802;
+        font-size: .82rem; font-weight: 900;
+        padding: 1px 10px 2px; border-radius: 999px;
+        white-space: nowrap;
+      }
       .dash-order-meta { color: var(--ink-soft); font-weight: 700; font-size: .9rem; }
       .dash-order-items { font-size: .92rem; font-weight: 600; margin-top: 4px; }
 
@@ -2402,8 +2408,10 @@
         }).join("");
         var recent = rows.slice(-20).reverse();
         document.getElementById("dashRecent").innerHTML = recent.map(function (r) {
+          var orderNum = String(r[9] == null ? "" : r[9]).trim();
+          var numHtml = orderNum ? '<span class="dash-order-num">طلب رقم <span dir="ltr">' + escHtml(orderNum) + "</span></span>" : "";
           return '<div class="dash-order">' +
-            '<div class="dash-order-top"><span>' + escHtml(fmtOrderDate(r[0])) + '</span><span class="dash-order-total">' + escHtml(r[6] || "") + "</span></div>" +
+            '<div class="dash-order-top"><span>' + escHtml(fmtOrderDate(r[0])) + "</span>" + numHtml + '<span class="dash-order-total">' + escHtml(r[6] || "") + "</span></div>" +
             '<div class="dash-order-meta">' + escHtml(r[1] || "") + ' — <span dir="ltr">' + escHtml(r[2] || "") + "</span></div>" +
             '<div class="dash-order-items">' + escHtml(r[5] || "") + "</div>" +
             "</div>";
