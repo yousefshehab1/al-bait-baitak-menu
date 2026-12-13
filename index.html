@@ -871,6 +871,42 @@
       .dash-new-badge[hidden] { display: none; }
       .dash-status { color: var(--ink-soft); font-weight: 700; margin: 10px 0 0; }
       .dash-status[hidden] { display: none; }
+      /* Period filter (فلتر الفترة): year + month selectors at the
+         top of the dashboard. Every figure below recomputes from
+         only the orders in the selected period; "كل السنين" +
+         "كل الشهور" is the unfiltered view. Two equal columns so
+         both selectors stay tappable on a phone. */
+      .dash-filter {
+        display: grid; gap: 10px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-top: 16px;
+      }
+      .dash-filter-field label {
+        display: block;
+        font-weight: 800; font-size: .92rem;
+        color: var(--ink-soft);
+        margin-bottom: 4px;
+      }
+      .dash-filter-field select {
+        width: 100%; min-height: 48px;
+        padding: 10px 12px;
+        border: 1.5px solid var(--line); border-radius: 12px;
+        background: var(--surface-2); color: var(--ink);
+        font: inherit; font-size: 1rem; font-weight: 800;
+      }
+      .dash-filter-field select:focus { outline: none; border-color: var(--gold); }
+      /* Names the period the numbers below cover, e.g.
+         "إيرادات ديسمبر 2026" or "إيرادات سنة 2026". */
+      .dash-period-label {
+        margin: 14px 0 0;
+        font-size: 1.08rem; font-weight: 900;
+        color: var(--red-deep);
+      }
+      @media (prefers-color-scheme: dark) { .dash-period-label { color: var(--gold-soft); } }
+      .dash-recent-note {
+        color: var(--ink-soft); font-weight: 700; font-size: .92rem;
+        text-align: center; margin: 4px 0 0;
+      }
       .dash-stats {
         display: grid; gap: 12px;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1180,6 +1216,33 @@
             <button type="button" class="btn-refresh" id="dashRefresh">تحديث</button>
             <span class="dash-new-badge" id="dashNewBadge" hidden>طلبات جديدة</span>
           </div>
+          <div class="dash-filter" role="group" aria-label="فلتر الفترة">
+            <div class="dash-filter-field">
+              <label for="dashYear">السنة</label>
+              <select id="dashYear" aria-label="اختيار السنة">
+                <option value="">كل السنين</option>
+              </select>
+            </div>
+            <div class="dash-filter-field">
+              <label for="dashMonth">الشهر</label>
+              <select id="dashMonth" aria-label="اختيار الشهر">
+                <option value="">كل الشهور</option>
+                <option value="0">يناير</option>
+                <option value="1">فبراير</option>
+                <option value="2">مارس</option>
+                <option value="3">أبريل</option>
+                <option value="4">مايو</option>
+                <option value="5">يونيو</option>
+                <option value="6">يوليو</option>
+                <option value="7">أغسطس</option>
+                <option value="8">سبتمبر</option>
+                <option value="9">أكتوبر</option>
+                <option value="10">نوفمبر</option>
+                <option value="11">ديسمبر</option>
+              </select>
+            </div>
+          </div>
+          <p class="dash-period-label" id="dashPeriodLabel" aria-live="polite">إيرادات كل الفترات</p>
           <p class="dash-status" id="dashStatus" hidden>جاري تحميل البيانات…</p>
           <p class="dash-error" id="dashLoadError" role="alert" hidden>تعذر تحميل البيانات — جرّب التحديث</p>
           <div class="dash-stats">
@@ -2262,6 +2325,17 @@
       var dashAuthPin = "";
       var dashKnownCount = null;
       var dashPollTimer = null;
+      // Period filter state: "" means "كل السنين" / "كل الشهور"
+      // (month values are "0".."11", so January is "0", never "").
+      // dashAllRows keeps the last fetched rows so changing the
+      // filter re-renders instantly without another fetch, and the
+      // 30-second poll re-renders through the same filter instead
+      // of resetting it.
+      var DASH_MONTH_NAMES = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+      var dashAllRows = [];
+      var dashFilterYear = "";
+      var dashFilterMonth = "";
+      var dashYearOptionsKey = "";
       function getDashPin() {
         try { return localStorage.getItem(DASH_PIN_KEY) || ""; } catch (err) { return ""; }
       }
@@ -2331,6 +2405,21 @@
         dashKnownCount = null;
         loadDashboardData();
       });
+      // Changing the period only re-renders from the rows already
+      // fetched — no extra request. A month picked while the year
+      // is "كل السنين" means that month across all years.
+      document.getElementById("dashYear").addEventListener("change", function () {
+        dashFilterYear = this.value;
+        renderDashboard(dashAllRows);
+      });
+      document.getElementById("dashMonth").addEventListener("change", function () {
+        dashFilterMonth = this.value;
+        renderDashboard(dashAllRows);
+      });
+      // Seed the year selector with the current year so it is
+      // usable before the first load finishes; renderDashboard
+      // adds every year present in the order data.
+      syncDashYearOptions([]);
 
       // Totals arrive as strings like "505 جنيه" — pull the number
       // out (folding Arabic-Indic digits first, just in case).
@@ -2343,11 +2432,115 @@
         var n = parseFloat(t);
         return isNaN(n) ? 0 : n;
       }
+      function normalizeDigits(s) {
+        return String(s == null ? "" : s)
+          .replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 1632); })
+          .replace(/[۰-۹]/g, function (c) { return String(c.charCodeAt(0) - 1776); });
+      }
+      function makeLocalDate(year, month, day) {
+        if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+        var d = new Date(year, month, day);
+        return (d.getFullYear() === year && d.getMonth() === month && d.getDate() === day) ? d : null;
+      }
+      // Order dates (row column 0) are written by the order log as
+      // ISO strings (new Date().toISOString()), but the log may
+      // hand them back reformatted — US-style 12/13/2026, day-first
+      // 13/12/2026, or with Arabic-Indic digits / Arabic month
+      // names. Parse robustly: the native parser first (it covers
+      // ISO with timezone and month-first slashes, exactly what
+      // the dashboard has always shown), then day-first and
+      // Arabic-month fallbacks. Returns null when unparseable;
+      // such a row only ever counts in the unfiltered view.
+      function parseOrderDate(ds) {
+        if (ds == null) return null;
+        if (ds instanceof Date) return isNaN(ds.getTime()) ? null : ds;
+        var s = normalizeDigits(ds).trim();
+        if (!s) return null;
+        // Date-only ISO: build it as a local date so the day (and
+        // month at a boundary) never shifts with the timezone.
+        var isoDay = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        if (isoDay) return makeLocalDate(+isoDay[1], +isoDay[2] - 1, +isoDay[3]);
+        var d = new Date(s);
+        if (!isNaN(d.getTime())) return d;
+        // Arabic month names, e.g. "13 ديسمبر 2026" — with or
+        // without the hamza on أبريل / أغسطس / أكتوبر.
+        var monthVariants = [
+          ["يناير"], ["فبراير"], ["مارس"], ["أبريل", "ابريل"], ["مايو"], ["يونيو"],
+          ["يوليو"], ["أغسطس", "اغسطس"], ["سبتمبر"], ["أكتوبر", "اكتوبر"], ["نوفمبر"], ["ديسمبر"]
+        ];
+        for (var mi = 0; mi < monthVariants.length; mi++) {
+          var found = false;
+          for (var vi = 0; vi < monthVariants[mi].length; vi++) {
+            if (s.indexOf(monthVariants[mi][vi]) !== -1) { found = true; break; }
+          }
+          if (!found) continue;
+          var nums = (s.match(/\d+/g) || []).map(Number);
+          var year = 0, day = 1;
+          nums.forEach(function (n) {
+            if (n >= 1000) year = n;
+            else if (n >= 1 && n <= 31 && day === 1) day = n;
+          });
+          return year ? makeLocalDate(year, mi, day) : null;
+        }
+        // Day-first with slashes, dashes or dots: 13/12/2026,
+        // 13-12-2026, 13.12.26 (month-first already parsed above,
+        // so reaching here with a first number over 12 is a day).
+        var m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+        if (m) {
+          var y = +m[3];
+          if (y < 100) y += 2000;
+          return makeLocalDate(y, +m[2] - 1, +m[1]);
+        }
+        // Year-first with slashes or dots: 2026/12/13.
+        m = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
+        if (m) return makeLocalDate(+m[1], +m[2] - 1, +m[3]);
+        return null;
+      }
       function isTodayStr(ds) {
-        var d = new Date(ds);
-        if (isNaN(d.getTime())) return false;
+        var d = parseOrderDate(ds);
+        if (!d) return false;
         var now = new Date();
         return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+      }
+      // Year selector options: "كل السنين", then every year in the
+      // order data plus the current year, newest first. The
+      // selected year is always kept as an option so a poll
+      // refresh can never silently reset the filter. Options are
+      // only rebuilt when the year set actually changes, so the
+      // poll never disturbs an open selector.
+      function syncDashYearOptions(rows) {
+        var years = {};
+        years[new Date().getFullYear()] = true;
+        if (dashFilterYear) years[dashFilterYear] = true;
+        rows.forEach(function (r) {
+          var d = parseOrderDate(r[0]);
+          if (d) years[d.getFullYear()] = true;
+        });
+        var list = Object.keys(years).map(Number).sort(function (a, b) { return b - a; });
+        var key = list.join(",");
+        if (key === dashYearOptionsKey) return;
+        dashYearOptionsKey = key;
+        var sel = document.getElementById("dashYear");
+        sel.innerHTML = '<option value="">كل السنين</option>' + list.map(function (y) {
+          return '<option value="' + y + '">' + y + "</option>";
+        }).join("");
+        sel.value = dashFilterYear;
+      }
+      function rowInDashPeriod(r) {
+        if (!dashFilterYear && dashFilterMonth === "") return true;
+        var d = parseOrderDate(r[0]);
+        if (!d) return false;
+        if (dashFilterYear && d.getFullYear() !== parseInt(dashFilterYear, 10)) return false;
+        if (dashFilterMonth !== "" && d.getMonth() !== parseInt(dashFilterMonth, 10)) return false;
+        return true;
+      }
+      function dashPeriodLabelText() {
+        var hasYear = !!dashFilterYear;
+        var hasMonth = dashFilterMonth !== "";
+        if (hasYear && hasMonth) return "إيرادات " + DASH_MONTH_NAMES[+dashFilterMonth] + " " + dashFilterYear;
+        if (hasYear) return "إيرادات سنة " + dashFilterYear;
+        if (hasMonth) return "إيرادات شهر " + DASH_MONTH_NAMES[+dashFilterMonth] + " — كل السنين";
+        return "إيرادات كل الفترات";
       }
       // Items strings look like "كفتة — ربع كيلو × 2 — 350 جنيه؛ رغيف عيش × 1 — 2 جنيه"
       function countItemsInto(itemsStr, counts) {
@@ -2370,44 +2563,77 @@
           .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;");
       }
+      // Renders every figure from only the orders in the selected
+      // period (year and/or month; both "كل" = everything, the
+      // original view). The one exception is "طلبات اليوم": a live
+      // indicator, always counted from all rows whatever period
+      // is selected. Called on load, on the 30-second poll and on
+      // every filter change, always with the full row set.
       function renderDashboard(rows) {
-        var totalOrders = rows.length;
+        dashAllRows = rows;
+        syncDashYearOptions(rows);
+        document.getElementById("dashPeriodLabel").textContent = dashPeriodLabelText();
+        var filtered = rows.filter(rowInDashPeriod);
+        var totalOrders = filtered.length;
         var phones = {};
         var sales = 0;
-        var todayCount = 0;
         var itemCounts = {};
         var villageCounts = {};
-        rows.forEach(function (r) {
+        filtered.forEach(function (r) {
           var phone = String(r[2] == null ? "" : r[2]).trim();
           if (phone) phones[phone] = true;
           sales += parseMoney(r[6]);
-          if (isTodayStr(r[0])) todayCount++;
           countItemsInto(r[5], itemCounts);
           var village = String(r[4] == null ? "" : r[4]).trim() || "—";
           villageCounts[village] = (villageCounts[village] || 0) + 1;
+        });
+        var todayCount = 0;
+        rows.forEach(function (r) {
+          if (isTodayStr(r[0])) todayCount++;
         });
         document.getElementById("statOrders").textContent = fmt(totalOrders);
         document.getElementById("statCustomers").textContent = fmt(Object.keys(phones).length);
         document.getElementById("statSales").textContent = fmt(Math.round(sales)) + " جنيه";
         document.getElementById("statToday").textContent = fmt(todayCount);
         document.getElementById("statAvg").textContent = (totalOrders ? fmt(Math.round(sales / totalOrders)) : "0") + " جنيه";
-        document.getElementById("dashEmpty").hidden = totalOrders > 0;
-        document.getElementById("dashSections").hidden = totalOrders === 0;
-        if (!totalOrders) return;
+        // "لسه مفيش طلبات" is only for a log with no orders at
+        // all. An empty selected period still shows the sections
+        // (with zeroed stats above and empty lists below) so it
+        // is clear the period, not the data, is empty.
+        document.getElementById("dashEmpty").hidden = rows.length > 0;
+        document.getElementById("dashSections").hidden = rows.length === 0;
+        if (!rows.length) return;
         var top = Object.keys(itemCounts).map(function (name) {
           return { name: name, qty: itemCounts[name] };
         }).sort(function (a, b) { return b.qty - a.qty; }).slice(0, 5);
         document.getElementById("dashTopItems").innerHTML = top.length ? top.map(function (t) {
           return '<div class="dash-row"><span class="dash-row-name">' + escHtml(t.name) + '</span><span class="dash-row-val">× ' + fmt(t.qty) + "</span></div>";
-        }).join("") : '<p class="dash-empty">لسه مفيش أصناف</p>';
+        }).join("") : '<p class="dash-empty">مفيش أصناف في الفترة دي</p>';
         var villages = Object.keys(villageCounts).map(function (name) {
           return { name: name, count: villageCounts[name] };
         }).sort(function (a, b) { return b.count - a.count; });
-        document.getElementById("dashVillages").innerHTML = villages.map(function (v) {
+        document.getElementById("dashVillages").innerHTML = villages.length ? villages.map(function (v) {
           return '<div class="dash-row"><span class="dash-row-name">' + escHtml(v.name) + '</span><span class="dash-row-val">' + fmt(v.count) + " طلب</span></div>";
-        }).join("");
-        var recent = rows.slice(-20).reverse();
-        document.getElementById("dashRecent").innerHTML = recent.map(function (r) {
+        }).join("") : '<p class="dash-empty">مفيش طلبات في الفترة دي</p>';
+        // The period's orders, newest first (by parsed date, then
+        // by log order for ties or unparseable dates). Unfiltered
+        // keeps the original latest-20; a selected period shows
+        // up to 100 so a whole month can be reviewed, with a note
+        // when there are more — the totals above always cover
+        // every order in the period either way.
+        var isFiltered = !!(dashFilterYear || dashFilterMonth !== "");
+        var recentCap = isFiltered ? 100 : 20;
+        var recentAll = filtered.map(function (r, i) {
+          var d = parseOrderDate(r[0]);
+          return { row: r, idx: i, time: d ? d.getTime() : null };
+        }).sort(function (a, b) {
+          if (a.time !== null && b.time !== null && a.time !== b.time) return b.time - a.time;
+          if (a.time !== null && b.time === null) return -1;
+          if (a.time === null && b.time !== null) return 1;
+          return b.idx - a.idx;
+        });
+        var recent = recentAll.slice(0, recentCap).map(function (x) { return x.row; });
+        document.getElementById("dashRecent").innerHTML = (recent.length ? recent.map(function (r) {
           var orderNum = String(r[9] == null ? "" : r[9]).trim();
           var numHtml = orderNum ? '<span class="dash-order-num">طلب رقم <span dir="ltr">' + escHtml(orderNum) + "</span></span>" : "";
           return '<div class="dash-order">' +
@@ -2415,7 +2641,10 @@
             '<div class="dash-order-meta">' + escHtml(r[1] || "") + ' — <span dir="ltr">' + escHtml(r[2] || "") + "</span></div>" +
             '<div class="dash-order-items">' + escHtml(r[5] || "") + "</div>" +
             "</div>";
-        }).join("");
+        }).join("") : '<p class="dash-empty">مفيش طلبات في الفترة دي</p>') +
+          (isFiltered && recentAll.length > recentCap
+            ? '<p class="dash-recent-note">دول أحدث ' + fmt(recentCap) + " طلب في الفترة دي — الأرقام اللي فوق محسوبة من كل طلبات الفترة (" + fmt(recentAll.length) + " طلب).</p>"
+            : "");
       }
       // Dashboard data comes from the same-origin /api/dashboard
       // function: the PIN is POSTed as JSON and the server checks
