@@ -789,11 +789,11 @@
       /* ---------- Owner dashboard (لوحة المتابعة) ---------- */
       /* Full-screen view opened from the small "الإدارة" link at the
          very bottom of the footer. Gated by a 4-digit PIN that the
-         server checks before sending any data (the page only
-         remembers it in this device's localStorage, abb-dash-pin,
-         after a successful login); the numbers themselves are
-         computed in the page from the order rows returned by the
-         same-origin /api/dashboard function. */
+         server checks before sending any data; the PIN is never
+         stored on the device, so every entry asks for it and
+         closing the dashboard locks it again. The numbers
+         themselves are computed in the page from the order rows
+         returned by the same-origin /api/dashboard function. */
       .foot-admin { margin-top: 14px; }
       .admin-link {
         border: 0; background: transparent;
@@ -965,6 +965,157 @@
       .dash-order-meta { color: var(--ink-soft); font-weight: 700; font-size: .9rem; }
       .dash-order-items { font-size: .92rem; font-weight: 600; margin-top: 4px; }
 
+      /* ---------- Lucky wheel (عجلة الحظ) ---------- */
+      .btn-wheel { background: var(--red); color: #fff; box-shadow: 0 10px 24px rgba(232,93,4,.4); }
+      .btn-wheel[hidden] { display: none; }
+      .wheel-overlay {
+        position: fixed; inset: 0; z-index: 88;
+        background: rgba(10,5,2,.72);
+        display: none;
+        overscroll-behavior: contain;
+      }
+      .wheel-overlay.open { display: block; }
+      .wheel-panel {
+        position: absolute; inset-inline: 0; bottom: 0;
+        max-width: 520px; margin: 0 auto;
+        max-height: 94vh; max-height: 94dvh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        background: var(--surface); color: var(--ink);
+        border-radius: 22px 22px 0 0;
+        box-shadow: 0 -12px 40px rgba(0,0,0,.4);
+        padding: 16px 20px calc(22px + env(safe-area-inset-bottom, 0px));
+        text-align: center;
+      }
+      @media (min-width: 720px) {
+        .wheel-panel { bottom: 24px; border-radius: 22px; }
+      }
+      .wheel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .wheel-head h2 { margin: 0; font-size: 1.4rem; font-weight: 900; }
+      .wheel-sub { color: var(--ink-soft); font-weight: 700; margin: 4px 0 14px; font-size: .95rem; }
+      .wheel-wrap {
+        position: relative;
+        width: min(78vw, 330px); aspect-ratio: 1;
+        margin: 6px auto 4px;
+      }
+      .wheel-pointer {
+        position: absolute; top: -6px; left: 50%;
+        transform: translateX(-50%);
+        width: 0; height: 0; z-index: 3;
+        border-inline-start: 13px solid transparent;
+        border-inline-end: 13px solid transparent;
+        border-top: 24px solid var(--red-deep);
+        filter: drop-shadow(0 3px 4px rgba(0,0,0,.35));
+      }
+      .wheel-disc {
+        position: absolute; inset: 0;
+        border-radius: 50%;
+        border: 7px solid #2a1802;
+        box-shadow: 0 14px 34px rgba(0,0,0,.35), inset 0 0 0 3px rgba(255,247,232,.65);
+        transition: transform 4.6s cubic-bezier(.12,.8,.08,1);
+        will-change: transform;
+      }
+      .wheel-label {
+        position: absolute; z-index: 2;
+        width: 78px;
+        transform: translate(-50%, -50%);
+        font-size: .72rem; font-weight: 900; line-height: 1.35;
+        text-align: center;
+        pointer-events: none;
+      }
+      .wheel-hub {
+        position: absolute; top: 50%; left: 50%; z-index: 3;
+        transform: translate(-50%, -50%);
+        width: 64px; height: 64px; border-radius: 50%;
+        background: #fff7e8; color: var(--red-deep);
+        border: 4px solid var(--gold);
+        display: flex; align-items: center; justify-content: center;
+        font-weight: 900; font-size: .82rem; line-height: 1.25;
+        box-shadow: 0 6px 16px rgba(0,0,0,.3);
+        padding: 4px;
+      }
+      .wheel-result {
+        margin: 14px auto 0; max-width: 26em;
+        font-weight: 900; font-size: 1.08rem; line-height: 1.55;
+      }
+      .wheel-result[hidden] { display: none; }
+      .wheel-next { color: var(--ink-soft); font-weight: 700; font-size: .92rem; margin: 6px 0 0; }
+      .wheel-next[hidden] { display: none; }
+      .wheel-spin-btn {
+        margin-top: 16px;
+        width: 100%; min-height: 54px;
+        border: 0; border-radius: 999px;
+        background: var(--red); color: #fff;
+        font-size: 1.12rem; font-weight: 900;
+        box-shadow: 0 10px 24px rgba(232,93,4,.35);
+      }
+      .wheel-spin-btn:active { transform: scale(.98); }
+      .wheel-spin-btn:disabled { background: var(--line); color: var(--ink-soft); box-shadow: none; cursor: not-allowed; }
+      .wheel-spin-btn:disabled:active { transform: none; }
+      .wheel-choice { margin-top: 14px; text-align: start; }
+      .wheel-choice[hidden] { display: none; }
+
+      /* Prize box inside the cart drawer + discount row */
+      .wheel-prize-box {
+        margin: 0 20px;
+        padding: 12px 14px;
+        border: 2px solid var(--gold);
+        border-radius: 14px;
+        background: var(--surface-2);
+      }
+      .wheel-prize-box[hidden] { display: none; }
+      .wheel-prize-title { font-weight: 900; font-size: 1rem; }
+      .wheel-prize-effect { color: var(--ink-soft); font-weight: 700; font-size: .92rem; margin-top: 2px; }
+      .wheel-prize-box .wheel-choice { margin-top: 10px; }
+      .cart-discount-row {
+        display: flex; align-items: center; justify-content: space-between;
+        font-size: 1.02rem; font-weight: 800; margin-bottom: 6px;
+        color: var(--ink-soft);
+      }
+      .cart-discount-row .val { color: var(--red-deep); }
+      @media (prefers-color-scheme: dark) { .cart-discount-row .val { color: var(--gold-soft); } }
+      .cart-discount-row[hidden] { display: none; }
+      .gift-badge {
+        background: var(--gold); color: #2a1802;
+        font-size: .8rem; font-weight: 900;
+        padding: 2px 10px 3px; border-radius: 999px;
+        white-space: nowrap;
+      }
+
+      /* Wheel controls inside the owner dashboard */
+      .dash-wheel {
+        margin-top: 20px;
+        border: 1.5px solid var(--line);
+        border-radius: 16px;
+        padding: 16px;
+        background: var(--surface);
+        box-shadow: var(--shadow);
+      }
+      .dash-wheel h3 { margin: 0; font-size: 1.2rem; font-weight: 900; }
+      .dash-wheel-status { color: var(--ink-soft); font-weight: 700; margin: 4px 0 12px; font-size: .95rem; }
+      .dash-wheel-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 12px; }
+      .dash-wheel-days { flex: 1 1 130px; min-width: 0; }
+      .dash-wheel-days label, .dash-wheel-odd label {
+        display: block; font-weight: 800; font-size: .9rem;
+        color: var(--ink-soft); margin-bottom: 4px;
+      }
+      .dash-wheel-days input, .dash-wheel-odd input {
+        width: 100%; min-height: 46px;
+        padding: 8px 12px;
+        border: 1.5px solid var(--line); border-radius: 12px;
+        background: var(--surface-2); color: var(--ink);
+        font: inherit; font-size: 1rem; font-weight: 800;
+      }
+      .dash-wheel-days input:focus, .dash-wheel-odd input:focus { outline: none; border-color: var(--gold); }
+      .dash-wheel-odds {
+        display: grid; gap: 10px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-bottom: 12px;
+      }
+      @media (min-width: 720px) { .dash-wheel-odds { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+      .dash-wheel-note { color: var(--ink-soft); font-weight: 600; font-size: .88rem; margin: 10px 0 0; }
+
       /* ---------- Footer ---------- */
       footer { margin-top: 48px; background: #120b06; color: #f3e3c2; }
       .foot-photo { width: 100%; max-height: 340px; object-fit: cover; opacity: .92; }
@@ -1017,6 +1168,10 @@
           <button type="button" class="btn btn-ghost" id="ordersBtn">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM9 18H7v-2h2v2zm0-4H7v-2h2v2zm0-4H7V8h2v2zm8 8h-6v-2h6v2zm0-4h-6v-2h6v2zm0-4h-6V8h6v2z"/></svg>
             طلباتي
+          </button>
+          <button type="button" class="btn btn-wheel" id="wheelBtn" hidden>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2.1a7.9 7.9 0 0 1 6.9 4.2h-4.6L12 4.9v-.8zm-1.5.4L8.2 8.3H4.1A7.9 7.9 0 0 1 10.5 4.5zM3.6 9.8h4.3l2.2 2.2H3.6a8 8 0 0 1 0-2.2zm0 3.7h6.5l-2.2 2.2H3.6a8 8 0 0 1 0-2.2zm.5 3.7h4.1l2.3 3.8a7.9 7.9 0 0 1-6.4-3.8zm7.9 3.9v-.8l2.3-3.5h4.6a7.9 7.9 0 0 1-6.9 4.3zm8.4-5.4h-4.3l-2.2-2.2h6.5a8 8 0 0 1 0 2.2zm0-3.7h-6.5l2.2-2.2h4.3a8 8 0 0 1 0 2.2z"/></svg>
+            عجلة الحظ
           </button>
         </div>
         <div class="hero-meta">
@@ -1101,8 +1256,21 @@
           <p class="suggest-sub">دايما بيتطلب معاها</p>
           <div id="suggestionsList"></div>
         </div>
+        <div class="wheel-prize-box" id="wheelPrizeBox" hidden>
+          <div class="wheel-prize-title" id="wheelPrizeTitle"></div>
+          <div class="wheel-prize-effect" id="wheelPrizeEffect"></div>
+          <div class="wheel-choice" id="cartSandwichChoice" hidden>
+            <span class="opt-label">اختار الساندوتش الهدية</span>
+            <div class="opt-pills" role="group" aria-label="اختيار الساندوتش الهدية">
+              <button type="button" class="opt-pill" data-sandwich-choice="كفتة">كفتة</button>
+              <button type="button" class="opt-pill" data-sandwich-choice="كبدة">كبدة</button>
+              <button type="button" class="opt-pill" data-sandwich-choice="حواوشي">حواوشي</button>
+            </div>
+          </div>
+        </div>
         <div class="cart-foot">
           <div class="cart-subtotal-row" id="cartSubtotalRow" hidden><span>مجموع الأصناف</span><span class="val" id="cartSubtotalVal">0 جنيه</span></div>
+          <div class="cart-discount-row" id="cartDiscountRow" hidden><span id="cartDiscountLabel">خصم عجلة الحظ</span><span class="val" id="cartDiscountVal">0 جنيه</span></div>
           <div class="cart-delivery-row" id="cartDeliveryRow" hidden><span>التوصيل</span><span class="val" id="cartDeliveryVal">0 جنيه</span></div>
           <div class="cart-grand"><span>الإجمالي</span><span class="val" id="cartGrandTotal">0 جنيه</span></div>
           <p class="cart-other-note" id="cartOtherNote" hidden>رسوم التوصيل لقرية أخرى يتم الاتفاق عليها تليفونيًا — الإجمالي المعروض لا يشمل رسوم التوصيل</p>
@@ -1216,6 +1384,21 @@
             <button type="button" class="btn-refresh" id="dashRefresh">تحديث</button>
             <span class="dash-new-badge" id="dashNewBadge" hidden>طلبات جديدة</span>
           </div>
+          <section class="dash-wheel" aria-label="إعدادات عجلة الحظ">
+            <h3>عجلة الحظ</h3>
+            <p class="dash-wheel-status" id="wheelAdminStatus">العجلة مقفولة</p>
+            <div class="dash-wheel-row">
+              <div class="dash-wheel-days">
+                <label for="wheelDays">مدة التشغيل (بالأيام)</label>
+                <input id="wheelDays" type="number" inputmode="numeric" min="1" max="30" step="1" value="3" />
+              </div>
+              <button type="button" class="btn-refresh" id="wheelToggleBtn">تشغيل العجلة</button>
+              <button type="button" class="btn-refresh ghost" id="wheelSaveBtn">حفظ النسب والمدة</button>
+            </div>
+            <div class="dash-wheel-odds" id="wheelOddsGrid"></div>
+            <p class="dash-error" id="wheelAdminError" role="alert" hidden></p>
+            <p class="dash-wheel-note">مجموع نسب الجوائز لازم يكون 100%. الجايزة اللي نسبتها 0% بتظهر في العجلة للتشويق بس محدش بيكسبها. دي نسخة تجريبية: الإعدادات بتتحفظ على الجهاز ده بس.</p>
+          </section>
           <div class="dash-filter" role="group" aria-label="فلتر الفترة">
             <div class="dash-filter-field">
               <label for="dashYear">السنة</label>
@@ -1262,6 +1445,32 @@
             <div id="dashRecent"></div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <div class="wheel-overlay" id="wheelOverlay" role="dialog" aria-modal="true" aria-label="عجلة الحظ">
+      <div class="wheel-panel">
+        <div class="wheel-head">
+          <h2>عجلة الحظ</h2>
+          <button type="button" class="cart-close" id="wheelClose" aria-label="إغلاق عجلة الحظ">×</button>
+        </div>
+        <p class="wheel-sub">لف العجلة مرة واحدة كل 24 ساعة، والجايزة بتتطبق على طلبك على طول.</p>
+        <div class="wheel-wrap">
+          <div class="wheel-pointer" aria-hidden="true"></div>
+          <div class="wheel-disc" id="wheelDisc"></div>
+          <div class="wheel-hub" aria-hidden="true">البيت<br />بيتك</div>
+        </div>
+        <p class="wheel-result" id="wheelResult" role="status" hidden></p>
+        <div class="wheel-choice" id="wheelSandwichChoice" hidden>
+          <span class="opt-label">اختار الساندوتش الهدية</span>
+          <div class="opt-pills" role="group" aria-label="اختيار الساندوتش الهدية">
+            <button type="button" class="opt-pill" data-sandwich-choice="كفتة">كفتة</button>
+            <button type="button" class="opt-pill" data-sandwich-choice="كبدة">كبدة</button>
+            <button type="button" class="opt-pill" data-sandwich-choice="حواوشي">حواوشي</button>
+          </div>
+        </div>
+        <p class="wheel-next" id="wheelNext" hidden></p>
+        <button type="button" class="wheel-spin-btn" id="wheelSpinBtn">لف العجلة</button>
       </div>
     </div>
 
@@ -1550,6 +1759,157 @@
       searchInput.addEventListener("change", runSearch);
       searchInput.addEventListener("search", runSearch);
       selectCategory(activeCat, false);
+
+      // ---------- Lucky wheel (عجلة الحظ): core ----------
+      // Preliminary client-side version. The owner's settings
+      // (enabled, duration in days, start time, per-prize odds)
+      // live in this device's localStorage under
+      // abb-wheel-settings; the customer's last spin and prize
+      // under abb-wheel-state. One spin per 24 hours per device;
+      // a won prize applies to one order within 24 hours of the
+      // spin. The 0%-odds free-order prize is drawn on the wheel
+      // for excitement but excluded from the weighted draw, so it
+      // can never be won.
+      var WHEEL_SETTINGS_KEY = "abb-wheel-settings";
+      var WHEEL_STATE_KEY = "abb-wheel-state";
+      var WHEEL_DAY_MS = 24 * 60 * 60 * 1000;
+      var WHEEL_PRIZES = [
+        { id: "fries", name: "بطاطس هدية مع الأوردر", short: "بطاطس هدية", odds: 35, color: "#f4791f", ink: "#2a1802" },
+        { id: "delivery", name: "توصيل مجاني", short: "توصيل مجاني", odds: 30, color: "#fff3e2", ink: "#7a3a00" },
+        { id: "sandwich", name: "ساندوتش هدية من اختيار العميل (كفتة أو كبدة أو حواوشي)", short: "ساندوتش هدية", odds: 10, color: "#e85d04", ink: "#ffffff" },
+        { id: "discount5", name: "خصم 5% على الأوردر كله", short: "خصم 5%", odds: 10, color: "#ffb37a", ink: "#2a1802" },
+        { id: "discount10", name: "خصم 10% على الأوردر كله", short: "خصم 10%", odds: 5, color: "#2a1802", ink: "#ffb37a" },
+        { id: "none", name: "حظ أوفر المرة اللي جاية", short: "حظ أوفر المرة اللي جاية", odds: 10, color: "#f7e3c8", ink: "#5d4a33" },
+        { id: "freeorder", name: "الأوردر كله ببلاش لحد 500 جنيه", short: "الأوردر كله ببلاش لحد 500 جنيه", odds: 0, color: "#bc4c03", ink: "#ffffff" }
+      ];
+      function wheelPrizeById(id) {
+        for (var i = 0; i < WHEEL_PRIZES.length; i++) if (WHEEL_PRIZES[i].id === id) return WHEEL_PRIZES[i];
+        return null;
+      }
+      function defaultWheelOdds() {
+        var odds = {};
+        WHEEL_PRIZES.forEach(function (p) { odds[p.id] = p.odds; });
+        return odds;
+      }
+      function validateWheelOdds(odds) {
+        var sum = 0;
+        for (var i = 0; i < WHEEL_PRIZES.length; i++) {
+          var v = Number(odds ? odds[WHEEL_PRIZES[i].id] : NaN);
+          if (!isFinite(v) || v < 0 || v > 100) return { ok: false, sum: sum };
+          sum += v;
+        }
+        return { ok: Math.abs(sum - 100) < 0.001, sum: sum };
+      }
+      function isWheelExpired(settings, now) {
+        if (!settings || !settings.enabled) return false;
+        var days = Number(settings.days) || 0;
+        var startedAt = Number(settings.startedAt) || 0;
+        if (!startedAt || days <= 0) return true;
+        return now > startedAt + days * WHEEL_DAY_MS;
+      }
+      function loadWheelSettings() {
+        var settings = { enabled: false, days: 3, startedAt: 0, odds: defaultWheelOdds() };
+        try {
+          var saved = JSON.parse(localStorage.getItem(WHEEL_SETTINGS_KEY) || "null");
+          if (saved && typeof saved === "object") {
+            settings.enabled = !!saved.enabled;
+            var d = parseInt(saved.days, 10);
+            if (d > 0) settings.days = d;
+            settings.startedAt = Number(saved.startedAt) || 0;
+            if (saved.odds && validateWheelOdds(saved.odds).ok) {
+              WHEEL_PRIZES.forEach(function (p) { settings.odds[p.id] = Number(saved.odds[p.id]); });
+            }
+          }
+        } catch (err) { /* unreadable settings: wheel stays off */ }
+        // Auto-off: once the run duration has passed, the wheel
+        // disables itself (checked on load and on every open).
+        if (isWheelExpired(settings, Date.now())) {
+          settings.enabled = false;
+          saveWheelSettings(settings);
+        }
+        return settings;
+      }
+      function saveWheelSettings(settings) {
+        try { localStorage.setItem(WHEEL_SETTINGS_KEY, JSON.stringify(settings)); } catch (err) { /* storage unavailable */ }
+      }
+      function loadWheelState() {
+        try {
+          var saved = JSON.parse(localStorage.getItem(WHEEL_STATE_KEY) || "null");
+          if (saved && typeof saved === "object" && wheelPrizeById(saved.prizeId)) {
+            return {
+              lastSpinAt: Number(saved.lastSpinAt) || 0,
+              prizeId: saved.prizeId,
+              sandwichChoice: saved.sandwichChoice || "",
+              used: !!saved.used
+            };
+          }
+        } catch (err) { /* unreadable state: no spin recorded */ }
+        return null;
+      }
+      function saveWheelState(state) {
+        try { localStorage.setItem(WHEEL_STATE_KEY, JSON.stringify(state)); } catch (err) { /* storage unavailable */ }
+      }
+      function canSpinWheel(state, now) {
+        return !state || !state.lastSpinAt || (now - state.lastSpinAt) >= WHEEL_DAY_MS;
+      }
+      // Weighted draw over the odds. Zero-odds prizes are skipped
+      // entirely, so the free-order teaser can never be drawn.
+      function drawWheelPrize(odds, rand) {
+        var r = (typeof rand === "number" ? rand : Math.random()) * 100;
+        var acc = 0, last = null;
+        for (var i = 0; i < WHEEL_PRIZES.length; i++) {
+          var p = WHEEL_PRIZES[i];
+          var o = Number(odds ? odds[p.id] : 0) || 0;
+          if (o <= 0) continue;
+          last = p;
+          acc += o;
+          if (r < acc) return p;
+        }
+        return last || WHEEL_PRIZES[5];
+      }
+      // The prize that currently applies to an order: won within
+      // the last 24 hours, not yet used, and not حظ أوفر. It
+      // still applies even if the owner has since disabled the
+      // wheel — disabling only stops new spins.
+      function activeWheelPrize(now) {
+        var state = loadWheelState();
+        if (!state || state.used || state.prizeId === "none") return null;
+        if ((now || Date.now()) - state.lastSpinAt >= WHEEL_DAY_MS) return null;
+        var prize = wheelPrizeById(state.prizeId);
+        if (!prize || prize.id === "freeorder") return null;
+        return { prize: prize, sandwichChoice: state.sandwichChoice || "" };
+      }
+      // Pure prize math: given the items subtotal, the village
+      // delivery fee and the village key, what the prize does to
+      // the bill. Free delivery zeroes a real village fee; for
+      // قرية أخرى the fee is agreed by phone, so nothing is
+      // zeroed here and the prize is only noted in the message.
+      function wheelEffectCalc(prizeId, sandwichChoice, subtotal, feeRaw, village) {
+        var effect = { discount: 0, fee: feeRaw, freeLine: "", freeDelivery: false };
+        if (prizeId === "fries") {
+          effect.freeLine = "باكت بطاطس (هدية عجلة الحظ)";
+        } else if (prizeId === "sandwich") {
+          effect.freeLine = sandwichChoice
+            ? "ساندوتش " + sandwichChoice + " (هدية عجلة الحظ)"
+            : "ساندوتش هدية من اختيار العميل (هدية عجلة الحظ)";
+        } else if (prizeId === "delivery") {
+          if (village !== "other" && village !== "pickup" && feeRaw > 0) {
+            effect.fee = 0;
+            effect.freeDelivery = true;
+          }
+        } else if (prizeId === "discount5" || prizeId === "discount10") {
+          var pct = prizeId === "discount5" ? 5 : 10;
+          effect.discount = Math.round(subtotal * pct / 100);
+        }
+        return effect;
+      }
+      function wheelPrizeText(active) {
+        if (!active) return "";
+        if (active.prize.id === "sandwich" && active.sandwichChoice) {
+          return "ساندوتش " + active.sandwichChoice + " هدية";
+        }
+        return active.prize.name;
+      }
 
       // ---------- Cart + WhatsApp ordering ----------
       // The cart is saved in this browser's localStorage on every
@@ -1931,24 +2291,75 @@
             el.innerHTML = cart[id] > 0 ? stepperHtml(id, true) + '<span class="in-cart-badge">في الطلب</span>' : addBtnHtml(id);
           }
         });
-        // Floating bar + totals (grand total includes the delivery fee)
+        // Floating bar + totals (grand total includes the delivery
+        // fee, after any عجلة الحظ prize: a % discount comes off
+        // the items subtotal, free delivery zeroes the village fee)
         var t = cartTotals();
-        var feeNow = t.count > 0 ? getDeliveryFee() : 0;
-        var grandNow = t.total + feeNow;
+        var feeRaw = t.count > 0 ? getDeliveryFee() : 0;
+        var wheelActive = activeWheelPrize();
+        var wheelFx = wheelActive
+          ? wheelEffectCalc(wheelActive.prize.id, wheelActive.sandwichChoice, t.total, feeRaw, deliveryVillage)
+          : { discount: 0, fee: feeRaw, freeLine: "", freeDelivery: false };
+        var feeNow = wheelFx.fee;
+        var discountNow = t.count > 0 ? wheelFx.discount : 0;
+        var grandNow = t.total - discountNow + feeNow;
         document.getElementById("cartCount").textContent = t.count;
         document.getElementById("cartBarTotal").textContent = fmt(grandNow) + " جنيه";
         if (t.count > 0) document.getElementById("cartBar").style.display = "";
         document.getElementById("cartGrandTotal").textContent = fmt(grandNow) + " جنيه";
         var subtotalRow = document.getElementById("cartSubtotalRow");
         var deliveryRow = document.getElementById("cartDeliveryRow");
-        if (feeNow > 0) {
+        var discountRow = document.getElementById("cartDiscountRow");
+        if (feeNow > 0 || discountNow > 0 || wheelFx.freeDelivery) {
           subtotalRow.hidden = false;
           document.getElementById("cartSubtotalVal").textContent = fmt(t.total) + " جنيه";
-          deliveryRow.hidden = false;
-          document.getElementById("cartDeliveryVal").textContent = fmt(feeNow) + " جنيه";
         } else {
           subtotalRow.hidden = true;
+        }
+        if (discountNow > 0) {
+          discountRow.hidden = false;
+          document.getElementById("cartDiscountLabel").textContent =
+            "خصم عجلة الحظ (" + (wheelActive.prize.id === "discount5" ? "5" : "10") + "%)";
+          document.getElementById("cartDiscountVal").textContent = "−" + fmt(discountNow) + " جنيه";
+        } else {
+          discountRow.hidden = true;
+        }
+        if (feeNow > 0 || wheelFx.freeDelivery) {
+          deliveryRow.hidden = false;
+          document.getElementById("cartDeliveryVal").textContent = wheelFx.freeDelivery
+            ? "0 جنيه (مجاني — عجلة الحظ)"
+            : fmt(feeNow) + " جنيه";
+        } else {
           deliveryRow.hidden = true;
+        }
+        // Active prize box: what was won and what it does to this
+        // order, plus the sandwich choice when that is the prize
+        var prizeBox = document.getElementById("wheelPrizeBox");
+        if (wheelActive) {
+          prizeBox.hidden = false;
+          document.getElementById("wheelPrizeTitle").textContent = "جايزة عجلة الحظ: " + wheelPrizeText(wheelActive);
+          var effectText = "";
+          if (wheelActive.prize.id === "fries") effectText = "باكت بطاطس هدية هيتضاف مع طلبك ببلاش.";
+          else if (wheelActive.prize.id === "sandwich") effectText = wheelActive.sandwichChoice
+            ? "ساندوتش " + wheelActive.sandwichChoice + " هدية هيتضاف مع طلبك ببلاش."
+            : "اختار الساندوتش الهدية من تحت وهيتضاف مع طلبك ببلاش.";
+          else if (wheelActive.prize.id === "delivery") effectText = deliveryVillage === "other"
+            ? "التوصيل مجاني — رسوم قرية أخرى بتتفق عليها تليفونيًا، والجايزة هتتكتب في رسالة الطلب."
+            : (deliveryVillage === "pickup"
+              ? "التوصيل مجاني — وانت مختار الاستلام من المطعم."
+              : "رسوم التوصيل بقت 0 جنيه في الإجمالي.");
+          else if (discountNow > 0) effectText = "اتخصم " + fmt(discountNow) + " جنيه من إجمالي طلبك.";
+          else effectText = "الخصم هيتطبق على إجمالي طلبك.";
+          document.getElementById("wheelPrizeEffect").textContent = effectText;
+          var cartChoice = document.getElementById("cartSandwichChoice");
+          cartChoice.hidden = wheelActive.prize.id !== "sandwich";
+          if (wheelActive.prize.id === "sandwich") {
+            cartChoice.querySelectorAll("[data-sandwich-choice]").forEach(function (b) {
+              b.classList.toggle("active", b.getAttribute("data-sandwich-choice") === wheelActive.sandwichChoice);
+            });
+          }
+        } else {
+          prizeBox.hidden = true;
         }
         // "قرية أخرى": the fee is not free and not zero-priced — it is
         // agreed by phone, so the total stays items-only and a note
@@ -1987,7 +2398,12 @@
               stepperHtml(id, true) +
               '<span class="cart-row-line">' + fmt(it.p * cart[id]) + ' جنيه</span>' +
               '<button type="button" class="cart-remove" data-cart-action="remove" data-cart-id="' + id + '" aria-label="حذف ' + it.n + ' من الطلب">حذف</button></div>';
-          }).join("");
+          }).join("") + (wheelFx.freeLine
+            ? '<div class="cart-row"><div class="cart-row-main"><div class="cart-row-name">' + wheelFx.freeLine + '</div>' +
+              '<div class="cart-row-unit">هدية مع طلبك</div></div>' +
+              '<span class="gift-badge">هدية</span>' +
+              '<span class="cart-row-line">0 جنيه</span></div>'
+            : "");
         }
         cartPanel.scrollTop = panelScroll;
         // WhatsApp order link: the whole order as ONE message. The href is
@@ -2009,6 +2425,8 @@
             lines.push("الاستلام: من المطعم");
           } else if (deliveryVillage === "other") {
             lines.push("التوصيل: قرية أخرى (رسوم التوصيل يتم الاتفاق عليها تليفونيًا)");
+          } else if (wheelFx.freeDelivery) {
+            lines.push("التوصيل: " + villageInfo.name + " (مجاني — جايزة عجلة الحظ)");
           } else {
             lines.push("التوصيل: " + villageInfo.name + " (+" + fmt(villageInfo.fee) + " جنيه)");
           }
@@ -2023,10 +2441,16 @@
             var it = CATALOG[id];
             lines.push("• " + it.n + " × " + cart[id] + " — " + fmt(it.p * cart[id]) + " جنيه (الواحد " + fmt(it.p) + " جنيه)");
           });
+          if (wheelFx.freeLine) lines.push("• " + wheelFx.freeLine + " × 1 — 0 جنيه");
+          if (wheelActive) lines.push("جايزة عجلة الحظ: " + wheelPrizeText(wheelActive));
           lines.push("");
-          if (feeNow > 0) {
+          if (feeNow > 0 || discountNow > 0 || wheelFx.freeDelivery) {
             lines.push("مجموع الأصناف: " + fmt(t.total) + " جنيه");
-            lines.push("التوصيل: " + fmt(feeNow) + " جنيه");
+            if (discountNow > 0) {
+              lines.push("خصم عجلة الحظ (" + (wheelActive.prize.id === "discount5" ? "5" : "10") + "%): −" + fmt(discountNow) + " جنيه");
+            }
+            if (feeNow > 0) lines.push("التوصيل: " + fmt(feeNow) + " جنيه");
+            else if (wheelFx.freeDelivery) lines.push("التوصيل: 0 جنيه (مجاني — عجلة الحظ)");
           }
           lines.push("الإجمالي: " + fmt(grandNow) + " جنيه");
           sendOrderWa.setAttribute("href", "https://wa.me/201011991017?text=" + encodeURIComponent(lines.join("\n")));
@@ -2102,11 +2526,24 @@
           e.preventDefault();
           custName.classList.toggle("invalid", !nameOk);
           custPhone.classList.toggle("invalid", !phoneOk);
+          orderError.textContent = "من فضلك اكتب اسمك ورقم موبايلك قبل ما تبعت الطلب";
           orderError.hidden = false;
           (nameOk ? custPhone : custName).focus();
           return;
         }
         if (cartTotals().count === 0) { e.preventDefault(); return; }
+        // A won free sandwich must be chosen (كفتة / كبدة /
+        // حواوشي) before sending, so the kitchen knows which one
+        // to make; point at the choice in the prize box instead.
+        var wheelNow = activeWheelPrize();
+        if (wheelNow && wheelNow.prize.id === "sandwich" && !wheelNow.sandwichChoice) {
+          e.preventDefault();
+          orderError.textContent = "اختار الساندوتش الهدية الأول: كفتة ولا كبدة ولا حواوشي";
+          orderError.hidden = false;
+          document.getElementById("wheelPrizeBox").scrollIntoView({ block: "center", behavior: "smooth" });
+          return;
+        }
+        orderError.textContent = "من فضلك اكتب اسمك ورقم موبايلك قبل ما تبعت الطلب";
         // Validation passed and the cart is not empty: this tap sends
         // the order. Give it its order number now — before the cart
         // clears — and rebuild the WhatsApp href so the number sits
@@ -2119,6 +2556,14 @@
         // history (طلباتي) FIRST, while the cart still holds the
         // items — the cart is only cleared in the timeout below.
         saveOrderSnapshot();
+        // The prize is spent on this order: mark it used now
+        // (silently — no re-render until the cart clears below, so
+        // the WhatsApp href built above keeps the prize lines).
+        // The next spin is still only 24 hours after the spin.
+        if (wheelNow) {
+          var spentState = loadWheelState();
+          if (spentState) { spentState.used = true; saveWheelState(spentState); }
+        }
         // The order is sent through the native WhatsApp link, whose
         // href renderCart has already built with the full order text.
         // Clear only the items AFTER a short delay, so the browser
@@ -2157,12 +2602,19 @@
         try {
           var t = cartTotals();
           if (t.count === 0) return;
-          var fee = getDeliveryFee();
+          var feeRaw = getDeliveryFee();
+          var wheelActive = activeWheelPrize();
+          var wheelFx = wheelActive
+            ? wheelEffectCalc(wheelActive.prize.id, wheelActive.sandwichChoice, t.total, feeRaw, deliveryVillage)
+            : { discount: 0, fee: feeRaw, freeLine: "", freeDelivery: false };
           var villageInfo = VILLAGES[deliveryVillage] || VILLAGES.pickup;
           var items = Object.keys(CATALOG).filter(function (id) { return cart[id] > 0; }).map(function (id) {
             return { key: id, name: CATALOG[id].n, qty: cart[id], price: CATALOG[id].p };
           });
           if (!items.length) return;
+          if (wheelFx.freeLine) {
+            items.push({ key: "wheel-gift", name: wheelFx.freeLine, qty: 1, price: 0 });
+          }
           var order = {
             orderNo: pendingOrderNo,
             date: new Date().toISOString(),
@@ -2170,10 +2622,12 @@
             phone: custPhone.value.trim(),
             address: custAddress.value.trim(),
             village: villageInfo.name,
-            fee: fee,
+            fee: wheelFx.fee,
             items: items,
             subtotal: t.total,
-            total: t.total + fee,
+            discount: wheelFx.discount,
+            prize: wheelActive ? wheelPrizeText(wheelActive) : "",
+            total: t.total - wheelFx.discount + wheelFx.fee,
             note: custNote.value.trim()
           };
           var orders = loadOrders();
@@ -2209,7 +2663,11 @@
               items: itemsStr,
               total: fmt(order.total || 0) + " جنيه",
               delivery: fmt(order.fee || 0) + " جنيه",
-              note: order.note
+              // The wheel prize rides in the note field so the
+              // dashboard shows it with the order, keeping the
+              // customer's own note in front of it.
+              note: (order.note ? order.note + " " : "") +
+                (order.prize ? "[عجلة الحظ: " + order.prize + "]" : "")
             })
           }).catch(function () { /* log failed: ordering is unaffected */ });
         } catch (err) { /* never let logging break the order flow */ }
@@ -2233,6 +2691,7 @@
           return '<div class="order-card">' +
             '<div class="order-date">' + fmtOrderDate(o.date) + "</div>" +
             (o.orderNo ? '<div class="order-date">رقم الطلب: ' + o.orderNo + "</div>" : "") +
+            (o.prize ? '<div class="order-date">جايزة عجلة الحظ: ' + o.prize + "</div>" : "") +
             itemsHtml +
             '<div class="order-total-row"><span>الإجمالي</span><span>' + fmt(o.total || 0) + " جنيه</span></div>" +
             '<button type="button" class="order-reorder" data-reorder="' + idx + '">اطلب نفس الطلب</button>' +
@@ -2307,15 +2766,16 @@
       // ---------- Owner dashboard (لوحة المتابعة) ----------
       // Opened from the small "الإدارة" link at the bottom of the
       // footer. A 4-digit PIN gates it: the PIN itself lives on the
-      // server, which checks it before sending any data — the page
-      // only remembers it in this device's localStorage
-      // (abb-dash-pin) after a successful login, so it is not asked
-      // again on this device. Changing the PIN is done server-side.
+      // server, which checks it before sending any data. The PIN
+      // is never stored on the device: every entry asks for it,
+      // and closing the dashboard locks it again. Changing the PIN
+      // is done server-side.
       // The numbers come from the restaurant's order log via the
       // same-origin /api/dashboard function, and every stat is
       // computed here from the returned rows:
       // [date, name, phone, address, village, items, total, delivery, note].
-      var DASH_PIN_KEY = "abb-dash-pin";
+      // Forget any PIN an older version remembered on this device.
+      try { localStorage.removeItem("abb-dash-pin"); } catch (err) { /* storage unavailable */ }
       var dashOverlay = document.getElementById("dashOverlay");
       var dashPinUnlock = document.getElementById("dashPinUnlock");
       var dashContent = document.getElementById("dashContent");
@@ -2333,18 +2793,13 @@
       // of resetting it.
       var DASH_MONTH_NAMES = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
       var dashAllRows = [];
-      var dashFilterYear = "";
-      var dashFilterMonth = "";
+      // The filter defaults to the current month of the current
+      // year (reset on every entry in openDashboard), so the
+      // dashboard opens on this month's sales; the owner can still
+      // change the selectors during the session.
+      var dashFilterYear = String(new Date().getFullYear());
+      var dashFilterMonth = String(new Date().getMonth());
       var dashYearOptionsKey = "";
-      function getDashPin() {
-        try { return localStorage.getItem(DASH_PIN_KEY) || ""; } catch (err) { return ""; }
-      }
-      function setDashPin(pin) {
-        try { localStorage.setItem(DASH_PIN_KEY, pin); } catch (err) { /* storage unavailable */ }
-      }
-      function clearDashPin() {
-        try { localStorage.removeItem(DASH_PIN_KEY); } catch (err) { /* storage unavailable */ }
-      }
       function isValidPin(pin) { return /^\d{4}$/.test(pin || ""); }
       function showDashError(el, msg) { el.textContent = msg; el.hidden = !msg; }
       function showDashView(view) {
@@ -2358,25 +2813,33 @@
         showDashError(document.getElementById("pinUnlockError"), "");
         document.getElementById("pinEnter").value = "";
         dashNewBadge.hidden = true;
-        var savedPin = getDashPin();
-        if (savedPin) {
-          // A PIN that already logged in successfully on this
-          // device: go straight to the data with it. If the server
-          // rejects it, loadDashboardData falls back to the PIN
-          // prompt with the wrong-PIN message.
-          dashAuthPin = savedPin;
-          showDashView("content");
-          loadDashboardData();
-          startDashPolling();
-        } else {
-          showDashView("unlock");
-          document.getElementById("pinEnter").focus();
-        }
+        // Lock on exit, ask on every entry: the PIN is never
+        // remembered, so opening always starts at the PIN prompt.
+        dashAuthPin = "";
+        dashKnownCount = null;
+        wheelAdminRendered = false;
+        // Default period = the current month, auto-rolling as
+        // months change; manual changes last only this session.
+        var now = new Date();
+        dashFilterYear = String(now.getFullYear());
+        dashFilterMonth = String(now.getMonth());
+        syncDashYearOptions(dashAllRows);
+        document.getElementById("dashYear").value = dashFilterYear;
+        document.getElementById("dashMonth").value = dashFilterMonth;
+        document.getElementById("dashPeriodLabel").textContent = dashPeriodLabelText();
+        showDashView("unlock");
+        document.getElementById("pinEnter").focus();
       }
       function closeDashboard() {
         if (!dashOverlay.classList.contains("open")) return;
         dashOverlay.classList.remove("open");
         stopDashPolling();
+        // Leaving locks the dashboard: forget the PIN and return
+        // to the prompt, so the next entry asks for it again.
+        dashAuthPin = "";
+        dashKnownCount = null;
+        document.getElementById("pinEnter").value = "";
+        showDashView("unlock");
         if (!cartOverlay.classList.contains("open") && !ordersOverlay.classList.contains("open") && !weightOverlay.classList.contains("open") && !optionsOverlay.classList.contains("open")) {
           document.body.style.overflow = "";
         }
@@ -2393,9 +2856,9 @@
         }
         showDashError(err, "");
         dashAuthPin = entered;
-        // The server decides: loadDashboardData remembers the PIN
-        // on this device only after a successful response, and a
-        // 401 lands back here with "الرقم السري غلط — حاول تاني".
+        // The server decides: a 401 lands back here with
+        // "الرقم السري غلط — حاول تاني". The PIN is kept only in
+        // memory for this entry and forgotten on close.
         loadDashboardData(true);
       });
       document.getElementById("dashRefresh").addEventListener("click", function () {
@@ -2416,10 +2879,12 @@
         dashFilterMonth = this.value;
         renderDashboard(dashAllRows);
       });
-      // Seed the year selector with the current year so it is
-      // usable before the first load finishes; renderDashboard
-      // adds every year present in the order data.
+      // Seed the selectors with the current year and month (the
+      // default period) so they are right before the first load
+      // finishes; renderDashboard adds every year in the data.
       syncDashYearOptions([]);
+      document.getElementById("dashMonth").value = dashFilterMonth;
+      document.getElementById("dashPeriodLabel").textContent = dashPeriodLabelText();
 
       // Totals arrive as strings like "505 جنيه" — pull the number
       // out (folding Arabic-Indic digits first, just in case).
@@ -2649,8 +3114,8 @@
       // Dashboard data comes from the same-origin /api/dashboard
       // function: the PIN is POSTed as JSON and the server checks
       // it before returning the order rows — no secret of any kind
-      // lives in this page. A 401 means the PIN is wrong: forget it
-      // on this device and ask again. Silent loads (the 30-second
+      // lives in this page. A 401 means the PIN is wrong: ask
+      // again. Silent loads (the 30-second
       // poll) skip the loading label and never flash the error
       // state; a manual load that fails lands on it.
       var dashLoading = false;
@@ -2679,19 +3144,18 @@
         }).then(function (rows) {
           dashLoading = false;
           dashStatus.hidden = true;
-          // Successful response: remember the PIN on this device
-          // so it is not asked again here.
-          setDashPin(dashAuthPin);
           showDashView("content");
           startDashPolling();
           noteDashboardCount(rows.length);
           dashLoadError.hidden = true;
           renderDashboard(rows);
+          // Fill the wheel controls once per entry; the 30-second
+          // poll must never overwrite odds being edited.
+          if (!wheelAdminRendered) { wheelAdminRendered = true; renderWheelAdmin(); }
         }).catch(function (err) {
           dashLoading = false;
           dashStatus.hidden = true;
           if (err && err.dashWrongPin) {
-            clearDashPin();
             dashAuthPin = "";
             stopDashPolling();
             document.getElementById("pinEnter").value = "";
@@ -2755,6 +3219,245 @@
         } catch (err) { /* no audio: the badge still shows */ }
       }
 
+      // ---------- Lucky wheel (عجلة الحظ): customer UI + admin ----------
+      var wheelBtn = document.getElementById("wheelBtn");
+      var wheelOverlay = document.getElementById("wheelOverlay");
+      var wheelDisc = document.getElementById("wheelDisc");
+      var wheelResult = document.getElementById("wheelResult");
+      var wheelNext = document.getElementById("wheelNext");
+      var wheelSpinBtn = document.getElementById("wheelSpinBtn");
+      var wheelRotation = 0;
+      var wheelSpinning = false;
+      var WHEEL_SEG = 360 / WHEEL_PRIZES.length;
+      // Equal visual segments for all 7 prizes (the 0% free-order
+      // teaser included) — the draw itself is weighted by the
+      // owner's odds, and the disc is animated to the won segment.
+      (function buildWheelDisc() {
+        var stops = WHEEL_PRIZES.map(function (p, i) {
+          return p.color + " " + (i * WHEEL_SEG) + "deg " + ((i + 1) * WHEEL_SEG) + "deg";
+        }).join(", ");
+        wheelDisc.style.background = "conic-gradient(from 0deg, " + stops + ")";
+        WHEEL_PRIZES.forEach(function (p, i) {
+          var angle = (i * WHEEL_SEG + WHEEL_SEG / 2) * Math.PI / 180;
+          var label = document.createElement("span");
+          label.className = "wheel-label";
+          label.textContent = p.short;
+          label.style.color = p.ink;
+          label.style.left = (50 + 33 * Math.sin(angle)) + "%";
+          label.style.top = (50 - 33 * Math.cos(angle)) + "%";
+          wheelDisc.appendChild(label);
+        });
+      })();
+      function updateWheelEntry() {
+        var settings = loadWheelSettings();
+        wheelBtn.hidden = !settings.enabled;
+      }
+      function wheelNextSpinText(state) {
+        var remain = state.lastSpinAt + WHEEL_DAY_MS - Date.now();
+        if (remain <= 0) return "";
+        var hours = Math.floor(remain / 3600000);
+        var mins = Math.ceil((remain % 3600000) / 60000);
+        if (mins === 60) { hours += 1; mins = 0; }
+        var parts = [];
+        if (hours > 0) parts.push(hours + (hours === 1 ? " ساعة" : " ساعات"));
+        if (mins > 0) parts.push(mins + " دقيقة");
+        return "تقدر تلف تاني بعد " + (parts.join(" و") || "دقيقة") + ".";
+      }
+      function syncSandwichChoicePills(choice) {
+        document.querySelectorAll("[data-sandwich-choice]").forEach(function (b) {
+          b.classList.toggle("active", b.getAttribute("data-sandwich-choice") === choice);
+        });
+      }
+      // Shows the recorded spin (prize, حظ أوفر, or already used)
+      // and locks the spin button until 24 hours have passed.
+      function renderWheelState() {
+        var state = loadWheelState();
+        var choiceBox = document.getElementById("wheelSandwichChoice");
+        if (!state || canSpinWheel(state, Date.now())) {
+          wheelResult.hidden = true;
+          wheelNext.hidden = true;
+          choiceBox.hidden = true;
+          wheelSpinBtn.disabled = false;
+          wheelSpinBtn.textContent = "لف العجلة";
+          return;
+        }
+        var prize = wheelPrizeById(state.prizeId);
+        if (prize.id === "none") {
+          wheelResult.textContent = "حظ أوفر المرة اللي جاية!";
+        } else if (state.used) {
+          wheelResult.textContent = "كسبت: " + wheelPrizeText({ prize: prize, sandwichChoice: state.sandwichChoice }) + " — واستخدمتها في طلبك. بالهنا!";
+        } else {
+          wheelResult.textContent = "مبروك! كسبت: " + wheelPrizeText({ prize: prize, sandwichChoice: state.sandwichChoice }) +
+            (prize.id === "sandwich" && !state.sandwichChoice ? " — اختار الساندوتش من تحت." : " — الجايزة هتتطبق على طلبك في السلة.");
+        }
+        wheelResult.hidden = false;
+        choiceBox.hidden = !(prize.id === "sandwich" && !state.used);
+        syncSandwichChoicePills(state.sandwichChoice || "");
+        wheelNext.textContent = wheelNextSpinText(state);
+        wheelNext.hidden = !wheelNext.textContent;
+        wheelSpinBtn.disabled = true;
+        wheelSpinBtn.textContent = "لفّيت النهاردة";
+        // Park the disc on the won segment so the picture matches
+        var idx = WHEEL_PRIZES.indexOf(prize);
+        var target = (360 - (idx * WHEEL_SEG + WHEEL_SEG / 2)) % 360;
+        wheelDisc.style.transition = "none";
+        wheelRotation = target;
+        wheelDisc.style.transform = "rotate(" + target + "deg)";
+        void wheelDisc.offsetWidth;
+        wheelDisc.style.transition = "";
+      }
+      function openWheel() {
+        var settings = loadWheelSettings();
+        updateWheelEntry();
+        if (!settings.enabled) return;
+        renderWheelState();
+        wheelOverlay.classList.add("open");
+        document.body.style.overflow = "hidden";
+      }
+      function closeWheel() {
+        if (!wheelOverlay.classList.contains("open") || wheelSpinning) return;
+        wheelOverlay.classList.remove("open");
+        if (!cartOverlay.classList.contains("open") && !ordersOverlay.classList.contains("open") && !weightOverlay.classList.contains("open") && !optionsOverlay.classList.contains("open")) {
+          document.body.style.overflow = "";
+        }
+      }
+      wheelBtn.addEventListener("click", openWheel);
+      document.getElementById("wheelClose").addEventListener("click", closeWheel);
+      wheelOverlay.addEventListener("click", function (e) { if (e.target === wheelOverlay) closeWheel(); });
+      document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeWheel(); });
+      wheelSpinBtn.addEventListener("click", function () {
+        if (wheelSpinning) return;
+        var settings = loadWheelSettings();
+        if (!settings.enabled) { closeWheel(); updateWheelEntry(); return; }
+        var state = loadWheelState();
+        if (!canSpinWheel(state, Date.now())) { renderWheelState(); return; }
+        var prize = drawWheelPrize(settings.odds);
+        // Record the spin BEFORE the animation ends, so a refresh
+        // mid-spin can never earn a second spin.
+        saveWheelState({ lastSpinAt: Date.now(), prizeId: prize.id, sandwichChoice: "", used: false });
+        wheelSpinning = true;
+        wheelSpinBtn.disabled = true;
+        wheelSpinBtn.textContent = "بتلف…";
+        wheelResult.hidden = true;
+        wheelNext.hidden = true;
+        document.getElementById("wheelSandwichChoice").hidden = true;
+        var idx = WHEEL_PRIZES.indexOf(prize);
+        var center = idx * WHEEL_SEG + WHEEL_SEG / 2;
+        var jitter = (Math.random() - 0.5) * (WHEEL_SEG - 14);
+        var finalMod = ((360 - center + jitter) % 360 + 360) % 360;
+        var base = wheelRotation - (wheelRotation % 360) + 5 * 360 + finalMod;
+        if (base <= wheelRotation + 4 * 360) base += 360;
+        var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        wheelDisc.style.transitionDuration = reduced ? "0.3s" : "";
+        wheelRotation = base;
+        wheelDisc.style.transform = "rotate(" + base + "deg)";
+        setTimeout(function () {
+          wheelSpinning = false;
+          wheelDisc.style.transitionDuration = "";
+          renderWheelState();
+          renderCart();
+        }, reduced ? 400 : 4750);
+      });
+      // Sandwich choice, from the wheel modal or the cart prize box
+      document.addEventListener("click", function (e) {
+        var b = e.target && e.target.closest ? e.target.closest("[data-sandwich-choice]") : null;
+        if (!b) return;
+        var state = loadWheelState();
+        if (!state || state.prizeId !== "sandwich" || state.used) return;
+        state.sandwichChoice = b.getAttribute("data-sandwich-choice");
+        saveWheelState(state);
+        syncSandwichChoicePills(state.sandwichChoice);
+        if (wheelOverlay.classList.contains("open")) renderWheelState();
+        renderCart();
+      });
+      updateWheelEntry();
+
+      // Admin controls (inside لوحة المتابعة, behind the PIN)
+      var wheelAdminRendered = false;
+      (function buildWheelOddsInputs() {
+        document.getElementById("wheelOddsGrid").innerHTML = WHEEL_PRIZES.map(function (p) {
+          return '<div class="dash-wheel-odd"><label for="wheelOdds-' + p.id + '">' + p.name + ' (%)</label>' +
+            '<input id="wheelOdds-' + p.id + '" data-wheel-odds="' + p.id + '" type="number" inputmode="decimal" min="0" max="100" step="1" value="' + p.odds + '" /></div>';
+        }).join("");
+      })();
+      function readWheelAdminInputs() {
+        var odds = {};
+        document.querySelectorAll("[data-wheel-odds]").forEach(function (input) {
+          odds[input.getAttribute("data-wheel-odds")] = Number(input.value);
+        });
+        return { days: parseInt(document.getElementById("wheelDays").value, 10), odds: odds };
+      }
+      function wheelAdminError(msg) {
+        var el = document.getElementById("wheelAdminError");
+        el.textContent = msg;
+        el.hidden = !msg;
+      }
+      function renderWheelAdmin() {
+        var settings = loadWheelSettings();
+        document.getElementById("wheelDays").value = settings.days;
+        document.querySelectorAll("[data-wheel-odds]").forEach(function (input) {
+          input.value = settings.odds[input.getAttribute("data-wheel-odds")];
+        });
+        document.getElementById("wheelToggleBtn").textContent = settings.enabled ? "إيقاف العجلة" : "تشغيل العجلة";
+        var status = document.getElementById("wheelAdminStatus");
+        if (settings.enabled) {
+          var end = new Date(settings.startedAt + settings.days * WHEEL_DAY_MS);
+          var remainMs = end.getTime() - Date.now();
+          var remainTotalHours = Math.ceil(remainMs / 3600000);
+          var remainDays = Math.floor(remainTotalHours / 24);
+          var remainHours = remainTotalHours % 24;
+          var remainText = remainDays > 0
+            ? "باقي " + remainDays + (remainDays === 1 ? " يوم" : " أيام") + (remainHours ? " و" + remainHours + " ساعة" : "")
+            : "باقي " + remainHours + " ساعة";
+          status.textContent = "العجلة شغالة — " + remainText + "، وبتقفل لوحدها يوم " +
+            end.toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "numeric", year: "numeric" }) +
+            " الساعة " + end.toLocaleTimeString("ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit" }) + ".";
+        } else {
+          status.textContent = "العجلة مقفولة — العميل مش شايفها في المنيو.";
+        }
+        wheelAdminError("");
+        updateWheelEntry();
+      }
+      function validWheelAdminInputs(inputs) {
+        if (!inputs.days || inputs.days < 1 || inputs.days > 30) {
+          wheelAdminError("مدة التشغيل لازم تكون من يوم واحد لحد 30 يوم.");
+          return false;
+        }
+        var check = validateWheelOdds(inputs.odds);
+        if (!check.ok) {
+          wheelAdminError("مجموع نسب الجوائز لازم يكون 100% — المجموع الحالي " + check.sum + "%. عدّل النسب وحاول تاني.");
+          return false;
+        }
+        return true;
+      }
+      document.getElementById("wheelSaveBtn").addEventListener("click", function () {
+        var inputs = readWheelAdminInputs();
+        if (!validWheelAdminInputs(inputs)) return;
+        var settings = loadWheelSettings();
+        settings.days = inputs.days;
+        settings.odds = inputs.odds;
+        saveWheelSettings(settings);
+        renderWheelAdmin();
+        renderCart();
+      });
+      document.getElementById("wheelToggleBtn").addEventListener("click", function () {
+        var settings = loadWheelSettings();
+        if (settings.enabled) {
+          settings.enabled = false;
+          saveWheelSettings(settings);
+        } else {
+          var inputs = readWheelAdminInputs();
+          if (!validWheelAdminInputs(inputs)) return;
+          settings.enabled = true;
+          settings.days = inputs.days;
+          settings.odds = inputs.odds;
+          settings.startedAt = Date.now();
+          saveWheelSettings(settings);
+        }
+        renderWheelAdmin();
+        renderCart();
+      });
+
       // ---------- Install app button (ثبّت التطبيق) ----------
       // The button is hidden by default. It appears only when the
       // browser offers installation through beforeinstallprompt
@@ -2780,7 +3483,9 @@
           var installEvent = deferredInstallPrompt;
           deferredInstallPrompt = null;
           installBtn.hidden = true;
-          installEvent.prompt();
+          // The deferred beforeinstallprompt event's own install
+          // dialog (the PWA install API, not a page dialog).
+          installEvent.prompt.call(installEvent);
           if (installEvent.userChoice) {
             installEvent.userChoice.then(function () { /* button stays hidden either way */ });
           }
