@@ -1444,7 +1444,7 @@
           <h2>عجلة الحظ</h2>
           <button type="button" class="cart-close" id="wheelClose" aria-label="إغلاق عجلة الحظ">×</button>
         </div>
-        <p class="wheel-sub">لف العجلة مرة واحدة كل ٢٤ ساعة من نفس المتصفح، والجايزة هتفضل معاك ٢٤ ساعة وتتطبق تلقائيًا على طلبك. الجايزة بتتحقق لما طلبك يوصل ١٠٠ جنيه أو أكتر. الساندوتش الهدية بيتحقق لما تطلب ٤ ساندوتشات أو أكتر.</p>
+        <p class="wheel-sub">لف العجلة مرة واحدة كل ٢٤ ساعة، والجايزة هتفضل معاك ٢٤ ساعة وتتطبق تلقائيًا على طلبك. الجايزة بتتحقق لما طلبك يوصل ١٠٠ جنيه أو أكتر. الساندوتش الهدية بيتحقق لما تطلب ٤ ساندوتشات أو أكتر.</p>
         <div class="wheel-wrap">
           <div class="wheel-pointer" aria-hidden="true"></div>
           <div class="wheel-disc" id="wheelDisc"></div>
@@ -1761,7 +1761,9 @@
       // campaign always ends at midnight (12) at the end of the
       // last day; the server computes endsAt, counting the
       // activation day as day 1. One spin per 24 hours is
-      // enforced in this browser only: abb-wheel-state keeps
+      // enforced by the server per network address (clearing
+      // browser data does not earn another spin) and mirrored
+      // in this browser: abb-wheel-state keeps
       // spunAt plus the customer's own won prize (prize key,
       // label, code, expiresAt, sandwich choice) so it can
       // apply to their order: valid for 24 hours from the spin
@@ -1822,14 +1824,19 @@
           var saved = JSON.parse(localStorage.getItem(WHEEL_STATE_KEY) || "null");
           if (saved && typeof saved === "object") {
             var prize = wheelPrizeById(saved.prizeId || saved.prize);
-            if (prize) {
+            // A serverLocked state records a spin the server
+            // refused (this network already spun within 24
+            // hours, e.g. after browser data was cleared): it
+            // carries spunAt/nextSpinAt only, no prize.
+            if (prize || saved.serverLocked) {
               var spunAt = wheelTimeMs(saved.spunAt) || Number(saved.lastSpinAt) || 0;
               var expiresAt = wheelTimeMs(saved.expiresAt) || (spunAt ? spunAt + WHEEL_DAY_MS : 0);
               return {
                 lastSpinAt: spunAt,
                 spunAt: saved.spunAt || (spunAt ? new Date(spunAt).toISOString() : ""),
-                prizeId: prize.id,
-                prizeLabel: saved.prizeLabel || saved.label || prize.name,
+                prizeId: prize ? prize.id : "",
+                prizeLabel: saved.prizeLabel || saved.label || (prize ? prize.name : ""),
+                serverLocked: !!saved.serverLocked && !prize,
                 code: saved.code || "",
                 expiresAt: saved.expiresAt || (expiresAt ? new Date(expiresAt).toISOString() : ""),
                 expiresAtMs: expiresAt,
@@ -1962,11 +1969,19 @@
         }
         var st = loadWheelState();
         if (st && st.nextSpinAtMs && st.nextSpinAtMs > at &&
-            (st.prizeId === "luck" || st.used || (st.expiresAtMs && st.expiresAtMs <= at))) {
+            (st.serverLocked || st.prizeId === "luck" || st.used || (st.expiresAtMs && st.expiresAtMs <= at))) {
+          if (st.serverLocked) {
+            return "لفيت قبل كده، اللفة الجاية بعد " + formatRemaining(st.nextSpinAtMs - at) + ".";
+          }
           return "تقدر تلف تاني بعد " + formatRemaining(st.nextSpinAtMs - at) + ".";
         }
         return "";
       }
+      // Next-spin time from a server "already" reply that was
+      // not saved because an unexpired prize is on record;
+      // kept in memory so the modal countdown still matches
+      // the server lock without overwriting that prize.
+      var wheelAlreadyNextMs = 0;
       var wheelCountdownTimer = null;
       var wheelWasActive = false;
       var wheelWasWaiting = false;
@@ -1974,7 +1989,7 @@
         var now = Date.now();
         var active = !!activeWheelPrize(now);
         var state = loadWheelState();
-        var waiting = !!(state && state.nextSpinAtMs && state.nextSpinAtMs > now);
+        var waiting = !!((state && state.nextSpinAtMs && state.nextSpinAtMs > now) || wheelAlreadyNextMs > now);
         var text = wheelCountdownText(now);
         var cartEl = document.getElementById("wheelPrizeCountdown");
         if (cartEl) cartEl.textContent = active ? text : "";
@@ -1982,8 +1997,19 @@
         if (overlay && overlay.classList.contains("open")) {
           var nextEl = document.getElementById("wheelNext");
           if (nextEl && !wheelSpinning) {
-            nextEl.textContent = text;
-            nextEl.hidden = !text;
+            if (wheelAlreadyNextMs > now) {
+              nextEl.textContent = "لفيت قبل كده، اللفة الجاية بعد " + formatRemaining(wheelAlreadyNextMs - now) + ".";
+              nextEl.hidden = false;
+            } else if (state && state.serverLocked && state.nextSpinAtMs > now) {
+              // The lock message lives in the result line;
+              // keep it ticking there, not in the next line.
+              var resultEl = document.getElementById("wheelResult");
+              if (resultEl) { resultEl.textContent = text; resultEl.hidden = !text; }
+              nextEl.hidden = true;
+            } else {
+              nextEl.textContent = text;
+              nextEl.hidden = !text;
+            }
           }
         }
         // Crossing zero: the prize just expired (or the next
@@ -2004,11 +2030,11 @@
       }
       function ensureWheelCountdown() {
         var state = loadWheelState();
-        if (!state) return;
+        if (!state && !wheelAlreadyNextMs) return;
         var now = Date.now();
-        if (!activeWheelPrize(now) && !(state.nextSpinAtMs && state.nextSpinAtMs > now)) return;
+        if (!activeWheelPrize(now) && !(state && state.nextSpinAtMs && state.nextSpinAtMs > now) && !(wheelAlreadyNextMs > now)) return;
         wheelWasActive = !!activeWheelPrize(now);
-        wheelWasWaiting = !!(state.nextSpinAtMs && state.nextSpinAtMs > now);
+        wheelWasWaiting = !!((state && state.nextSpinAtMs && state.nextSpinAtMs > now) || wheelAlreadyNextMs > now);
         if (!wheelCountdownTimer) {
           wheelCountdownTimer = setInterval(updateWheelCountdowns, 1000);
         }
@@ -3345,8 +3371,9 @@
       // stays hidden — there is no local fallback spin. The
       // server draws the prize (no phone number involved); the
       // page only animates the disc to the returned segment.
-      // One spin per 24 hours is locked in this browser only,
-      // from the spunAt kept in abb-wheel-state.
+      // One spin per 24 hours is enforced by the server per
+      // network address and mirrored in this browser from the
+      // spunAt kept in abb-wheel-state.
       var wheelBtn = document.getElementById("wheelBtn");
       var wheelOverlay = document.getElementById("wheelOverlay");
       var wheelDisc = document.getElementById("wheelDisc");
@@ -3422,10 +3449,10 @@
         wheelDisc.style.transition = "";
       }
       // Shows the recorded spin (active prize with its live
-      // countdown, حظ أوفر, used, or expired). The spin lock is
-      // this browser's own: within 24 hours of spunAt the
-      // button stays locked with the next-spin countdown and
-      // no server call is made.
+      // countdown, حظ أوفر, used, expired, or a server lock
+      // with no prize). Within 24 hours of spunAt the button
+      // stays locked with the next-spin countdown and no
+      // server call is made.
       function renderWheelState(already) {
         var state = loadWheelState();
         var choiceBox = document.getElementById("wheelSandwichChoice");
@@ -3440,9 +3467,22 @@
         }
         var prize = wheelPrizeById(state.prizeId);
         var active = !!activeWheelPrize(now);
-        var expired = !active && state.prizeId !== "luck" && !state.used &&
+        var expired = !active && !!prize && state.prizeId !== "luck" && !state.used &&
           state.expiresAtMs && state.expiresAtMs <= now;
         var canSpin = canSpinWheel(state, now);
+        if (state.serverLocked && !canSpin) {
+          // Server refused a spin (this network already spun
+          // within 24 hours): no prize to show, just the live
+          // countdown to the next spin.
+          wheelResult.textContent = wheelCountdownText(now);
+          wheelResult.hidden = false;
+          wheelNext.hidden = true;
+          choiceBox.hidden = true;
+          wheelSpinBtn.disabled = true;
+          wheelSpinBtn.textContent = "لفّيت النهاردة";
+          ensureWheelCountdown();
+          return;
+        }
         if (canSpin && !active) {
           // 24 hours passed: a fresh spin is allowed. Keep a
           // short note if a prize expired unused.
@@ -3474,11 +3514,13 @@
         wheelResult.hidden = false;
         choiceBox.hidden = !(prize.id === "sandwich" && active);
         syncSandwichChoicePills(state.sandwichChoice || "");
-        var countdown = wheelCountdownText(now);
+        var countdown = wheelAlreadyNextMs > now
+          ? "لفيت قبل كده، اللفة الجاية بعد " + formatRemaining(wheelAlreadyNextMs - now) + "."
+          : wheelCountdownText(now);
         wheelNext.textContent = countdown;
         wheelNext.hidden = !countdown;
         ensureWheelCountdown();
-        wheelSpinBtn.disabled = !canSpin;
+        wheelSpinBtn.disabled = !canSpin || wheelAlreadyNextMs > now;
         wheelSpinBtn.textContent = wheelSpinBtn.disabled ? "لفّيت النهاردة" : "لف العجلة";
         parkWheelDisc(prize);
       }
@@ -3524,8 +3566,9 @@
           wheelError("العجلة مقفولة دلوقتي.");
           return;
         }
-        // Browser-only lock: spun less than 24 hours ago in
-        // this browser — show the recorded state, no server call.
+        // Local lock: spun less than 24 hours ago (or the
+        // server already refused this network) — show the
+        // recorded state, no server call.
         var lockedState = loadWheelState();
         if (lockedState && !canSpinWheel(lockedState)) {
           renderWheelState(true);
@@ -3559,6 +3602,48 @@
             }
             return;
           }
+          if (data.already) {
+            // This network already spun within 24 hours (e.g.
+            // browser data was cleared): no new draw, no disc
+            // animation, and never overwrite a saved prize.
+            wheelSpinning = false;
+            var alreadyNextMs = wheelTimeMs(data.nextSpinAt);
+            if (!alreadyNextMs) {
+              wheelSpinBtn.disabled = false;
+              wheelSpinBtn.textContent = "لف العجلة";
+              wheelError("تعذر الاتصال — جرّب تاني.");
+              return;
+            }
+            var savedState = loadWheelState();
+            var hasUnexpiredPrize = !!(savedState && savedState.prizeId &&
+              savedState.prizeId !== "luck" && savedState.expiresAtMs > Date.now());
+            if (hasUnexpiredPrize) {
+              // Keep the prize exactly as saved; only mirror
+              // the server lock in memory for the countdown.
+              wheelAlreadyNextMs = alreadyNextMs;
+            } else {
+              // Record the earlier spin so this browser's lock
+              // and countdown match the server's.
+              wheelAlreadyNextMs = 0;
+              var alreadySpunMs = alreadyNextMs - WHEEL_DAY_MS;
+              saveWheelState({
+                prizeId: "",
+                prizeLabel: "",
+                code: "",
+                spunAt: new Date(alreadySpunMs).toISOString(),
+                lastSpinAt: alreadySpunMs,
+                expiresAt: new Date(alreadyNextMs).toISOString(),
+                nextSpinAt: new Date(alreadyNextMs).toISOString(),
+                sandwichChoice: "",
+                used: false,
+                serverLocked: true
+              });
+            }
+            wheelError("");
+            renderWheelState();
+            ensureWheelCountdown();
+            return;
+          }
           var prize = wheelPrizeById(data.prize);
           if (!prize) {
             wheelSpinning = false;
@@ -3568,6 +3653,7 @@
             return;
           }
           var spunMs = wheelTimeMs(data.spunAt) || Date.now();
+          wheelAlreadyNextMs = 0;
           saveWheelState({
             prizeId: prize.id,
             prizeLabel: data.prizeLabel || prize.name,
