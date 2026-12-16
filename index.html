@@ -567,45 +567,24 @@
         color: var(--ink-soft);
       }
       .cart-subtotal-row .val { color: var(--ink); }
-      /* ---------- Suggestions (بيتطلب مع طلبك) ---------- */
-      .suggest-section {
-        padding: 14px 20px 4px;
-        border-top: 1px solid var(--line);
-        background: var(--surface);
-      }
-      .suggest-section h3 { margin: 0; font-size: 1.08rem; font-weight: 900; }
-      .suggest-sub { margin: 2px 0 8px; color: var(--ink-soft); font-weight: 700; font-size: .9rem; }
-      .suggest-row {
-        display: flex; align-items: center; gap: 10px;
-        padding: 8px 0;
-        border-bottom: 1px dashed var(--line);
-      }
-      .suggest-row:last-child { border-bottom: 0; }
-      .suggest-name { flex: 1; min-width: 0; font-weight: 800; font-size: .98rem; }
-      .suggest-price { font-weight: 900; color: var(--red-deep); white-space: nowrap; font-size: .95rem; }
-      @media (prefers-color-scheme: dark) { .suggest-price { color: var(--gold-soft); } }
-      .suggest-add {
-        display: inline-flex; align-items: center; justify-content: center;
-        width: 38px; height: 38px; min-height: 38px;
-        padding: 0; flex: none;
-        border: 0; border-radius: 50%;
-        background: var(--red); color: #fff;
-        box-shadow: 0 6px 14px rgba(0,0,0,.22);
-      }
-      .suggest-add:active { transform: scale(.92); }
-      .suggest-add svg { width: 20px; height: 20px; flex: none; }
-      .type-pills { display: flex; gap: 8px; }
+      /* Order type: three big toggle pills at the top of the
+         cart drawer (دليفري / تيك أواي / داخل المطعم); the
+         selected one is filled with the site's orange */
+      .order-type-wrap { padding: 14px 20px 6px; }
+      .type-pills { display: flex; gap: 10px; }
       .type-pill {
-        flex: 1;
-        min-height: 46px;
-        padding: 8px 12px;
+        flex: 1; min-width: 0;
+        min-height: 62px;
+        padding: 10px 4px;
         border: 1.5px solid var(--line);
-        border-radius: 999px;
+        border-radius: 18px;
         background: var(--surface-2);
         color: var(--ink);
-        font-size: 1rem; font-weight: 800;
+        font-size: clamp(.95rem, 4.2vw, 1.08rem); font-weight: 900;
+        white-space: nowrap;
       }
       .type-pill.active { background: var(--red); border-color: var(--red); color: #fff; }
+      .order-field[hidden] { display: none; }
       .order-error {
         margin: 0;
         color: var(--red);
@@ -1266,12 +1245,14 @@
           <h2>طلبك</h2>
           <button type="button" class="cart-close" id="cartClose" aria-label="إغلاق الطلب">×</button>
         </div>
-        <div class="cart-list" id="cartList"></div>
-        <div class="suggest-section" id="suggestionsSection" hidden>
-          <h3>بيتطلب مع طلبك</h3>
-          <p class="suggest-sub">دايما بيتطلب معاها</p>
-          <div id="suggestionsList"></div>
+        <div class="order-type-wrap">
+          <div class="type-pills" role="group" aria-label="نوع الطلب">
+            <button type="button" class="type-pill" data-order-type="dinein" aria-pressed="false">داخل المطعم</button>
+            <button type="button" class="type-pill" data-order-type="takeaway" aria-pressed="false">تيك أواي</button>
+            <button type="button" class="type-pill active" data-order-type="delivery" aria-pressed="true">دليفري</button>
+          </div>
         </div>
+        <div class="cart-list" id="cartList"></div>
         <div class="wheel-prize-box" id="wheelPrizeBox" hidden>
           <div class="wheel-prize-title" id="wheelPrizeTitle"></div>
           <div class="wheel-prize-effect" id="wheelPrizeEffect"></div>
@@ -1300,17 +1281,9 @@
               <label for="custPhone">رقم الموبايل</label>
               <input id="custPhone" class="tel" type="tel" inputmode="numeric" placeholder="01xxxxxxxxx" autocomplete="tel" />
             </div>
-            <div class="order-field">
-              <span class="order-label" id="orderTypeLabel">نوع الطلب</span>
-              <div class="type-pills" role="group" aria-labelledby="orderTypeLabel">
-                <button type="button" class="type-pill" data-order-type="takeaway">تيك أواي</button>
-                <button type="button" class="type-pill active" data-order-type="delivery">دليفري</button>
-              </div>
-            </div>
             <div class="order-field" id="villageWrap">
               <label for="deliveryVillage">قرية التوصيل</label>
               <select id="deliveryVillage" aria-label="قرية التوصيل">
-                <option value="pickup">استلام من المطعم</option>
                 <option value="sharshaba" selected>شرشابة (+20 جنيه)</option>
                 <option value="mit">ميت المخلص (+25 جنيه)</option>
                 <option value="kafr">كفر الجزيرة (+30 جنيه)</option>
@@ -1898,7 +1871,9 @@
         };
       }
       // Pure prize math: given the items subtotal, the village
-      // delivery fee, the village key and how many sandwiches
+      // delivery fee, the village key in delivery mode (or the
+      // order type itself — "takeaway" / "dinein" — outside it,
+      // where there is no fee to zero) and how many sandwiches
       // the cart holds, what the prize does to the bill. No
       // prize does anything at all until the subtotal exceeds
       // WHEEL_MIN_SUBTOTAL: at 100 or less effect.minPending
@@ -1931,7 +1906,7 @@
             effect.sandwichPending = true;
           }
         } else if (key === "delivery") {
-          if (village !== "other" && village !== "pickup" && feeRaw > 0) {
+          if (village !== "other" && village !== "takeaway" && village !== "dinein" && feeRaw > 0) {
             effect.fee = 0;
             effect.freeDelivery = true;
           }
@@ -2116,17 +2091,60 @@
       var custAddress = document.getElementById("custAddress");
       var custNote = document.getElementById("custNote");
 
+      // ---------- Order type + delivery villages ----------
+      // Three order types, chosen with the big pills at the top
+      // of the cart drawer: دليفري (delivery — village select and
+      // address shown, fee per village), تيك أواي (takeaway) and
+      // داخل المطعم (dine-in) — the last two have no fee and hide
+      // the village select and the address field. The chosen
+      // village and address are kept either way, so switching
+      // back to دليفري restores them.
+      var addressWrap = document.getElementById("addressWrap");
+      var villageWrap = document.getElementById("villageWrap");
+      var orderError = document.getElementById("orderError");
+      var orderType = "delivery"; // "delivery" | "takeaway" | "dinein"
+      var VILLAGES = {
+        sharshaba: { name: "شرشابة", fee: 20 },
+        mit: { name: "ميت المخلص", fee: 25 },
+        kafr: { name: "كفر الجزيرة", fee: 30 },
+        senbat: { name: "سنباط", fee: 30 },
+        mitelnour: { name: "ميت النور", fee: 30 },
+        shanraq: { name: "شنراق", fee: 45 },
+        shabramls: { name: "شبراملس", fee: 50 },
+        other: { name: "قرية أخرى", fee: 0 }
+      };
+      var villageSelect = document.getElementById("deliveryVillage");
+      var deliveryVillage = "sharshaba";
+      function orderTypeLabel(type) {
+        return type === "takeaway" ? "تيك أواي" : (type === "dinein" ? "داخل المطعم" : "دليفري");
+      }
+      function getDeliveryFee() {
+        if (orderType !== "delivery") return 0;
+        return VILLAGES[deliveryVillage] ? VILLAGES[deliveryVillage].fee : 0;
+      }
+      function syncDeliveryUI() {
+        if (villageSelect && villageSelect.value !== deliveryVillage) villageSelect.value = deliveryVillage;
+        document.querySelectorAll("[data-order-type]").forEach(function (pill) {
+          var on = pill.getAttribute("data-order-type") === orderType;
+          pill.classList.toggle("active", on);
+          pill.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+        villageWrap.hidden = orderType !== "delivery";
+        addressWrap.hidden = orderType !== "delivery";
+      }
+
       // Remember the customer's details on this device so they don't
-      // retype them on the next order (name, mobile, address and the
-      // order note — all restored on load, so a refresh keeps them).
+      // retype them on the next order (name, mobile, address, the
+      // order note, the order type and the delivery village — all
+      // restored on load, so a refresh keeps them).
       var CUST_KEY = "abb-customer";
       function saveCustomer() {
         try {
-          var villageEl = document.getElementById("deliveryVillage");
           localStorage.setItem(CUST_KEY, JSON.stringify({
             name: custName.value, phone: custPhone.value, address: custAddress.value,
             note: custNote.value,
-            village: villageEl ? villageEl.value : "pickup"
+            village: deliveryVillage,
+            orderType: orderType
           }));
         } catch (err) { /* storage unavailable: ordering still works */ }
       }
@@ -2138,17 +2156,20 @@
           if (saved.phone) custPhone.value = saved.phone;
           if (saved.address) custAddress.value = saved.address;
           if (saved.note) custNote.value = saved.note;
-          if (saved.village) {
-            var villageEl = document.getElementById("deliveryVillage");
-            if (villageEl) {
-              for (var vi = 0; vi < villageEl.options.length; vi++) {
-                if (villageEl.options[vi].value === saved.village) { villageEl.value = saved.village; break; }
-              }
-            }
+          if (saved.village && VILLAGES[saved.village]) deliveryVillage = saved.village;
+          if (saved.orderType === "delivery" || saved.orderType === "takeaway" || saved.orderType === "dinein") {
+            orderType = saved.orderType;
+          } else if (saved.village === "pickup") {
+            // Saved by the old select, where pickup was a village
+            // option: that is takeaway now.
+            orderType = "takeaway";
+          } else if (saved.village === "dinein") {
+            orderType = "dinein";
           }
         } catch (err) { /* ignore unreadable saved data */ }
       }
       loadCustomer();
+      syncDeliveryUI();
 
       // Cart persistence: the whole cart (plain items, weight lines and
       // chicken size+style lines, with quantities) under one key.
@@ -2167,99 +2188,6 @@
             if (CATALOG[id] && q > 0) cart[id] = q;
           });
         } catch (err) { /* ignore unreadable saved cart */ }
-      }
-      var addressWrap = document.getElementById("addressWrap");
-      var orderError = document.getElementById("orderError");
-      var orderType = "takeaway"; // or "delivery" — derived from the village choice below
-
-      // ---------- Delivery villages + fees ----------
-      var VILLAGES = {
-        pickup: { name: "استلام من المطعم", fee: 0 },
-        sharshaba: { name: "شرشابة", fee: 20 },
-        mit: { name: "ميت المخلص", fee: 25 },
-        kafr: { name: "كفر الجزيرة", fee: 30 },
-        senbat: { name: "سنباط", fee: 30 },
-        mitelnour: { name: "ميت النور", fee: 30 },
-        shanraq: { name: "شنراق", fee: 45 },
-        shabramls: { name: "شبراملس", fee: 50 },
-        other: { name: "قرية أخرى", fee: 0 }
-      };
-      var villageSelect = document.getElementById("deliveryVillage");
-      var deliveryVillage = (villageSelect && VILLAGES[villageSelect.value]) ? villageSelect.value : "sharshaba";
-      var lastVillage = deliveryVillage !== "pickup" ? deliveryVillage : "sharshaba";
-      function getDeliveryFee() {
-        return VILLAGES[deliveryVillage] ? VILLAGES[deliveryVillage].fee : 0;
-      }
-      function syncDeliveryUI() {
-        orderType = deliveryVillage === "pickup" ? "takeaway" : "delivery";
-        if (villageSelect && villageSelect.value !== deliveryVillage) villageSelect.value = deliveryVillage;
-        document.querySelectorAll("[data-order-type]").forEach(function (p) {
-          p.classList.toggle("active", p.getAttribute("data-order-type") === orderType);
-        });
-        addressWrap.hidden = orderType !== "delivery";
-      }
-
-      // ---------- Suggestions: بيتطلب مع طلبك ----------
-      // Resolve a suggestion's plain cart id by its exact menu name
-      // (base entries only — variant keys carry -w / -o suffixes).
-      function findBaseIdByName(name) {
-        var found = null;
-        Object.keys(CATALOG).forEach(function (id) {
-          if (found) return;
-          if (id.indexOf("-w") !== -1 || id.indexOf("-o") !== -1) return;
-          if (CATALOG[id].n === name) found = id;
-        });
-        return found;
-      }
-      var SUGG_IDS = {
-        rice: findBaseIdByName("طبق أرز بسمتي"),
-        molokhia: findBaseIdByName("طاجن ملوخية"),
-        bread: findBaseIdByName("رغيف عيش"),
-        fries: findBaseIdByName("باكت بطاطس"),
-        tahini: findBaseIdByName("علبة طحينة")
-      };
-      function isSuggestInCart(baseId) {
-        if (!baseId) return true;
-        if (cart[baseId] > 0) return true;
-        return Object.keys(cart).some(function (id) {
-          return cart[id] > 0 && id.indexOf(baseId + "-") === 0;
-        });
-      }
-      // Pairing rules per cart line (category first, then name keywords).
-      // Returns suggestion keys into SUGG_IDS for that one item.
-      function pairingsFor(id) {
-        var it = CATALOG[id];
-        if (!it) return [];
-        var name = it.n || "";
-        var catId = id.split("-")[0];
-        if (catId === "pizza" || name.indexOf("بيتزا") !== -1 || name.indexOf("مكرونة") !== -1 || name.indexOf("نجرسكو") !== -1) return ["fries"];
-        if (catId === "mandi" || name.indexOf("مندي") !== -1) return ["rice"];
-        if (catId === "tagines" || name.indexOf("طاجن") !== -1) return ["bread", "rice"];
-        if (name.indexOf("حواوشي") !== -1) return ["bread"];
-        if (catId === "meals" || catId === "sawani" || catId === "pigeon") return ["rice", "tahini"];
-        if (catId === "sandwiches") {
-          if (name.indexOf("فراخ") !== -1 || name.indexOf("فرخة") !== -1 || name.indexOf("كفتة") !== -1 || name.indexOf("لحمة") !== -1 || name.indexOf("كباب") !== -1) return ["rice", "molokhia"];
-          return ["fries", "tahini"];
-        }
-        if (catId === "grills" || name.indexOf("فراخ") !== -1 || name.indexOf("فرخة") !== -1 || name.indexOf("كفتة") !== -1 || name.indexOf("لحمة") !== -1 || name.indexOf("كباب") !== -1 || name.indexOf("مشويات") !== -1 || name.indexOf("مشكل") !== -1 || name.indexOf("ريش") !== -1 || name.indexOf("طرب") !== -1) return ["rice", "molokhia"];
-        return [];
-      }
-      function computeSuggestions() {
-        var seen = {};
-        var out = [];
-        Object.keys(cart).forEach(function (id) {
-          if (!(cart[id] > 0) || !CATALOG[id]) return;
-          pairingsFor(id).forEach(function (key) {
-            if (seen[key]) return;
-            seen[key] = true;
-            var suggId = SUGG_IDS[key];
-            if (!suggId || !CATALOG[suggId]) return;
-            if (SOLD_OUT.indexOf(suggId) !== -1) return;
-            if (isSuggestInCart(suggId)) return;
-            out.push(suggId);
-          });
-        });
-        return out;
       }
 
       // ---------- Weight picker sheet (per-kilo items only) ----------
@@ -2464,7 +2392,7 @@
         var feeRaw = t.count > 0 ? getDeliveryFee() : 0;
         var wheelActive = activeWheelPrize();
         var wheelFx = wheelActive
-          ? wheelEffectCalc(wheelActive.prize.id, wheelActive.sandwichChoice, t.total, feeRaw, deliveryVillage, sandwichQtyInCart())
+          ? wheelEffectCalc(wheelActive.prize.id, wheelActive.sandwichChoice, t.total, feeRaw, orderType === "delivery" ? deliveryVillage : orderType, sandwichQtyInCart())
           : { discount: 0, fee: feeRaw, freeLine: "", freeDelivery: false, sandwichPending: false, minPending: false };
         var wheelApplied = wheelPrizeApplies(wheelActive, t.total);
         var feeNow = wheelFx.fee;
@@ -2528,10 +2456,10 @@
               : "اختار الساندوتش الهدية من تحت وهيتضاف مع طلبك ببلاش. ") +
               WHEEL_MIN_NOTE + ". " + WHEEL_SANDWICH_NOTE + ".";
           }
-          else if (wheelActive.prize.id === "delivery") effectText = (deliveryVillage === "other"
-            ? "التوصيل مجاني — رسوم قرية أخرى بتتفق عليها تليفونيًا، والجايزة هتتكتب في رسالة الطلب. "
-            : (deliveryVillage === "pickup"
-              ? "التوصيل مجاني — وانت مختار الاستلام من المطعم. "
+          else if (wheelActive.prize.id === "delivery") effectText = (orderType !== "delivery"
+            ? "التوصيل مجاني — وانت مختار " + orderTypeLabel(orderType) + ". "
+            : (deliveryVillage === "other"
+              ? "التوصيل مجاني — رسوم قرية أخرى بتتفق عليها تليفونيًا، والجايزة هتتكتب في رسالة الطلب. "
               : "رسوم التوصيل بقت 0 جنيه في الإجمالي. ")) + WHEEL_MIN_NOTE + ".";
           else if (discountNow > 0) effectText = "اتخصم " + fmt(discountNow) + " جنيه من إجمالي طلبك. " + WHEEL_MIN_NOTE + ".";
           else effectText = "الخصم هيتطبق على إجمالي طلبك. " + WHEEL_MIN_NOTE + ".";
@@ -2552,27 +2480,7 @@
         // "قرية أخرى": the fee is not free and not zero-priced — it is
         // agreed by phone, so the total stays items-only and a note
         // under the total says so
-        document.getElementById("cartOtherNote").hidden = !(deliveryVillage === "other" && t.count > 0);
-        // Suggestions: بيتطلب مع طلبك — rebuilt on every cart change;
-        // hidden entirely when the cart is empty or every suggestion
-        // is already in the cart
-        var suggSection = document.getElementById("suggestionsSection");
-        var suggList = document.getElementById("suggestionsList");
-        var suggIds = t.count > 0 ? computeSuggestions() : [];
-        if (suggIds.length) {
-          suggSection.hidden = false;
-          suggList.innerHTML = suggIds.map(function (sid) {
-            var sit = CATALOG[sid];
-            return '<div class="suggest-row">' +
-              '<span class="suggest-name">' + sit.n + '</span>' +
-              '<span class="suggest-price">' + fmt(sit.p) + ' جنيه</span>' +
-              '<button type="button" class="suggest-add" data-cart-action="add" data-cart-id="' + sid + '" aria-label="أضف ' + sit.n + ' للطلب">' +
-              '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></button></div>';
-          }).join("");
-        } else {
-          suggSection.hidden = true;
-          suggList.innerHTML = "";
-        }
+        document.getElementById("cartOtherNote").hidden = !(orderType === "delivery" && deliveryVillage === "other" && t.count > 0);
         // Cart view list, in menu order
         var ids = Object.keys(CATALOG).filter(function (id) { return cart[id] > 0; });
         if (!ids.length) {
@@ -2607,10 +2515,11 @@
           var ph = custPhone.value.trim();
           if (nm) lines.push("الاسم: " + nm);
           if (ph) lines.push("رقم الموبايل: " + ph);
-          lines.push("نوع الطلب: " + (orderType === "delivery" ? "دليفري" : "تيك أواي"));
-          var villageInfo = VILLAGES[deliveryVillage] || VILLAGES.pickup;
-          if (deliveryVillage === "pickup") {
-            lines.push("الاستلام: من المطعم");
+          lines.push("نوع الطلب: " + orderTypeLabel(orderType));
+          var villageInfo = VILLAGES[deliveryVillage] || VILLAGES.sharshaba;
+          if (orderType !== "delivery") {
+            // Takeaway / dine-in: the order-type line above
+            // already says it — no delivery line, no fee.
           } else if (deliveryVillage === "other") {
             lines.push("التوصيل: قرية أخرى (رسوم التوصيل يتم الاتفاق عليها تليفونيًا)");
           } else if (wheelFx.freeDelivery) {
@@ -2661,30 +2570,26 @@
         renderCart();
       });
 
-      // Order type pills stay in sync with the village choice:
-      // تيك أواي = استلام من المطعم, دليفري = a delivery village
+      // Order type pills at the top of the drawer: delivery shows
+      // the village select + address and charges the village fee;
+      // takeaway and dine-in hide both and charge no fee. The
+      // saved village/address are kept for the next delivery.
       document.querySelectorAll("[data-order-type]").forEach(function (pill) {
         pill.addEventListener("click", function () {
           var type = pill.getAttribute("data-order-type");
-          if (type === "takeaway") {
-            if (deliveryVillage !== "pickup") lastVillage = deliveryVillage;
-            deliveryVillage = "pickup";
-          } else {
-            if (deliveryVillage === "pickup") deliveryVillage = lastVillage || "sharshaba";
-          }
+          if (type !== "delivery" && type !== "takeaway" && type !== "dinein") return;
+          orderType = type;
           syncDeliveryUI();
           saveCustomer();
           renderCart();
         });
       });
 
-      // Village select: drives the delivery fee, the address field
-      // visibility and the order type; remembered with the customer
-      // details for the next order
+      // Village select (delivery only): drives the delivery fee;
+      // remembered with the customer details for the next order
       if (villageSelect) {
         villageSelect.addEventListener("change", function () {
-          deliveryVillage = VILLAGES[villageSelect.value] ? villageSelect.value : "pickup";
-          if (deliveryVillage !== "pickup") lastVillage = deliveryVillage;
+          deliveryVillage = VILLAGES[villageSelect.value] ? villageSelect.value : "sharshaba";
           syncDeliveryUI();
           saveCustomer();
           renderCart();
@@ -2800,10 +2705,10 @@
           var feeRaw = getDeliveryFee();
           var wheelActive = activeWheelPrize();
           var wheelFx = wheelActive
-            ? wheelEffectCalc(wheelActive.prize.id, wheelActive.sandwichChoice, t.total, feeRaw, deliveryVillage, sandwichQtyInCart())
+            ? wheelEffectCalc(wheelActive.prize.id, wheelActive.sandwichChoice, t.total, feeRaw, orderType === "delivery" ? deliveryVillage : orderType, sandwichQtyInCart())
             : { discount: 0, fee: feeRaw, freeLine: "", freeDelivery: false, sandwichPending: false, minPending: false };
           var wheelApplied = wheelPrizeApplies(wheelActive, t.total);
-          var villageInfo = VILLAGES[deliveryVillage] || VILLAGES.pickup;
+          var villageInfo = VILLAGES[deliveryVillage] || VILLAGES.sharshaba;
           var items = Object.keys(CATALOG).filter(function (id) { return cart[id] > 0; }).map(function (id) {
             return { key: id, name: CATALOG[id].n, qty: cart[id], price: CATALOG[id].p };
           });
@@ -2816,8 +2721,9 @@
             date: new Date().toISOString(),
             name: custName.value.trim(),
             phone: custPhone.value.trim(),
-            address: custAddress.value.trim(),
-            village: villageInfo.name,
+            address: orderType === "delivery" ? custAddress.value.trim() : "",
+            village: orderType === "delivery" ? villageInfo.name : orderTypeLabel(orderType),
+            orderType: orderType,
             fee: wheelFx.fee,
             items: items,
             subtotal: t.total,
@@ -2851,6 +2757,14 @@
           var itemsStr = (order.items || []).map(function (it) {
             return it.name + " × " + it.qty + " — " + fmt((it.price || 0) * (it.qty || 0)) + " جنيه";
           }).join("؛ ");
+          var logNoteParts = [];
+          // The order type rides at the front of the note so the
+          // dashboard shows it with every order (the village
+          // field carries the village name for delivery, the
+          // type itself otherwise).
+          logNoteParts.push("[" + orderTypeLabel(order.orderType) + "]");
+          if (order.note) logNoteParts.push(order.note);
+          if (order.prize) logNoteParts.push("[عجلة الحظ: " + order.prize + "]");
           var logPayload = {
             orderNo: order.orderNo || "",
             date: order.date,
@@ -2861,11 +2775,10 @@
             items: itemsStr,
             total: fmt(order.total || 0) + " جنيه",
             delivery: fmt(order.fee || 0) + " جنيه",
-            // The wheel prize rides in the note field so the
-            // dashboard shows it with the order, keeping the
-            // customer's own note in front of it.
-            note: (order.note ? order.note + " " : "") +
-              (order.prize ? "[عجلة الحظ: " + order.prize + "]" : "")
+            // The order type and the wheel prize ride in the
+            // note field so the dashboard shows them with the
+            // order, alongside the customer's own note.
+            note: logNoteParts.join(" ")
           };
           // The server-issued prize code, so the restaurant can
           // verify (and spend) the prize server-side.
