@@ -1804,7 +1804,7 @@
       // free-order prize is drawn on the wheel for excitement;
       // the server never returns it as a won prize.
       var WHEEL_PRIZES = [
-        { id: "fries", name: "بطاطس هدية مع الأوردر", short: "بطاطس هدية", odds: 35, color: "#f4791f", ink: "#2a1802" },
+        { id: "fries", name: "باكت بطاطس هدية", short: "باكت بطاطس هدية", odds: 35, color: "#f4791f", ink: "#2a1802" },
         { id: "delivery", name: "توصيل مجاني", short: "توصيل مجاني", odds: 30, color: "#fff3e2", ink: "#7a3a00" },
         { id: "sandwich", name: "ساندوتش هدية من اختيار العميل (كفتة أو كبدة أو حواوشي)", short: "ساندوتش هدية", odds: 10, color: "#e85d04", ink: "#ffffff" },
         { id: "off5", name: "خصم ٥٪ على الأوردر كله", short: "خصم ٥٪", odds: 10, color: "#ffb37a", ink: "#2a1802" },
@@ -1913,7 +1913,7 @@
           return effect;
         }
         if (key === "fries") {
-          effect.freeLine = "باكت بطاطس (هدية عجلة الحظ)";
+          effect.freeLine = "باكت بطاطس هدية";
         } else if (key === "sandwich") {
           if ((sandwichQty || 0) >= WHEEL_SANDWICH_MIN) {
             effect.freeLine = sandwichChoice
