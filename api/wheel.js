@@ -37,11 +37,9 @@ module.exports = async (req, res) => {
     }
     const b = (req.body && typeof req.body === 'object') ? req.body : {};
     if (b.action === 'spin') {
-      const phone = String(b.phone || '').replace(/[^\d+]/g, '');
-      if (phone.replace(/\D/g, '').length < 10) {
-        return res.status(400).json({ ok: false, error: 'bad phone' });
-      }
-      const data = await callScript({ action: 'wheelSpin', phone: phone });
+      // No phone binding: one spin per 24h is enforced in the customer's
+      // browser; the server only draws and logs the prize.
+      const data = await callScript({ action: 'wheelSpin' });
       return res.status(200).json(data);
     }
     if (b.action === 'adminGet' || b.action === 'adminSave') {
