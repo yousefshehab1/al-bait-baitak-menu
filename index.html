@@ -1055,8 +1055,6 @@
       .wheel-spin-btn:disabled:active { transform: none; }
       .wheel-choice { margin-top: 14px; text-align: start; }
       .wheel-choice[hidden] { display: none; }
-      .wheel-phone { margin-top: 16px; text-align: start; }
-      .wheel-phone input { direction: ltr; text-align: right; }
       .wheel-error {
         color: var(--red); font-weight: 800; font-size: .95rem;
         margin: 10px 0 0; text-align: center;
@@ -1465,7 +1463,7 @@
           <h2>عجلة الحظ</h2>
           <button type="button" class="cart-close" id="wheelClose" aria-label="إغلاق عجلة الحظ">×</button>
         </div>
-        <p class="wheel-sub">لف العجلة مرة واحدة كل ٢٤ ساعة برقم موبايلك، والجايزة هتفضل معاك ٢٤ ساعة وتتطبق تلقائيًا على طلبك.</p>
+        <p class="wheel-sub">لف العجلة مرة واحدة كل ٢٤ ساعة من نفس المتصفح، والجايزة هتفضل معاك ٢٤ ساعة وتتطبق تلقائيًا على طلبك. الجايزة بتتحقق لما طلبك يعدي ١٠٠ جنيه. الساندوتش الهدية بيتحقق لما تطلب ٤ ساندوتشات أو أكتر.</p>
         <div class="wheel-wrap">
           <div class="wheel-pointer" aria-hidden="true"></div>
           <div class="wheel-disc" id="wheelDisc"></div>
@@ -1481,10 +1479,6 @@
           </div>
         </div>
         <p class="wheel-next" id="wheelNext" hidden></p>
-        <div class="order-field wheel-phone">
-          <label for="wheelPhone">رقم الموبايل</label>
-          <input id="wheelPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" />
-        </div>
         <p class="wheel-error" id="wheelError" role="alert" hidden></p>
         <button type="button" class="wheel-spin-btn" id="wheelSpinBtn">لف العجلة</button>
       </div>
@@ -1780,20 +1774,32 @@
       // Server-backed: the owner enables the wheel from the
       // dashboard and it shows for every customer. The server
       // decides whether the wheel is on (GET /api/wheel), draws
-      // the prize (POST /api/wheel action "spin", bound to the
-      // customer's mobile number, one spin per 24 hours), and
-      // stores the admin settings. The campaign always ends at
-      // midnight (12) at the end of the last day; the server
-      // computes endsAt, counting the activation day as day 1.
-      // This device only remembers the customer's own won prize
-      // (abb-wheel-state: prize key, label, code, phone,
-      // expiresAt, sandwich choice) so it can apply to their
-      // order: valid for 24 hours from the spin or until used
-      // in one order. The old device-local trial settings are
-      // no longer an authority and are deleted if present.
+      // the prize (POST /api/wheel action "spin", no phone
+      // number involved), and stores the admin settings. The
+      // campaign always ends at midnight (12) at the end of the
+      // last day; the server computes endsAt, counting the
+      // activation day as day 1. One spin per 24 hours is
+      // enforced in this browser only: abb-wheel-state keeps
+      // spunAt plus the customer's own won prize (prize key,
+      // label, code, expiresAt, sandwich choice) so it can
+      // apply to their order: valid for 24 hours from the spin
+      // or until used in one order. The old device-local trial
+      // settings are no longer an authority and are deleted if
+      // present.
       try { localStorage.removeItem("abb-wheel-settings"); } catch (err) { /* storage unavailable */ }
       var WHEEL_STATE_KEY = "abb-wheel-state";
       var WHEEL_DAY_MS = 24 * 60 * 60 * 1000;
+      // Every prize only applies when the items subtotal
+      // EXCEEDS 100 EGP (strictly more than 100, before the
+      // prize discount and before the delivery fee); at 100
+      // or less it stays valid, unconsumed, until its
+      // 24 hours run out. The free-sandwich prize has one
+      // more condition on top: 4 or more sandwiches (total
+      // quantity from the «الساندوتشات» category).
+      var WHEEL_MIN_SUBTOTAL = 100;
+      var WHEEL_MIN_NOTE = "الجايزة بتتحقق لما طلبك يعدي ١٠٠ جنيه";
+      var WHEEL_SANDWICH_MIN = 4;
+      var WHEEL_SANDWICH_NOTE = "الساندوتش الهدية بيتحقق لما تطلب ٤ ساندوتشات أو أكتر";
       // Prize keys match the server contract exactly. The 0%-odds
       // free-order prize is drawn on the wheel for excitement;
       // the server never returns it as a won prize.
@@ -1843,7 +1849,6 @@
                 prizeId: prize.id,
                 prizeLabel: saved.prizeLabel || saved.label || prize.name,
                 code: saved.code || "",
-                phone: saved.phone || "",
                 expiresAt: saved.expiresAt || (expiresAt ? new Date(expiresAt).toISOString() : ""),
                 expiresAtMs: expiresAt,
                 nextSpinAt: saved.nextSpinAt || (spunAt ? new Date(spunAt + WHEEL_DAY_MS).toISOString() : ""),
@@ -1881,24 +1886,42 @@
           sandwichChoice: state.sandwichChoice || "",
           code: state.code || "",
           prizeLabel: state.prizeLabel || prize.name,
-          phone: state.phone || "",
           expiresAt: state.expiresAt || ""
         };
       }
       // Pure prize math: given the items subtotal, the village
-      // delivery fee and the village key, what the prize does to
-      // the bill. Free delivery zeroes a real village fee; for
-      // قرية أخرى the fee is agreed by phone, so nothing is
-      // zeroed here and the prize is only noted in the message.
-      function wheelEffectCalc(prizeId, sandwichChoice, subtotal, feeRaw, village) {
-        var effect = { discount: 0, fee: feeRaw, freeLine: "", freeDelivery: false };
+      // delivery fee, the village key and how many sandwiches
+      // the cart holds, what the prize does to the bill. No
+      // prize does anything at all until the subtotal exceeds
+      // WHEEL_MIN_SUBTOTAL: at 100 or less effect.minPending
+      // is set and the bill is untouched (no free line, no
+      // discount, no zeroed fee). Free delivery zeroes a real
+      // village fee; for قرية أخرى the fee is agreed by phone,
+      // so nothing is zeroed here and the prize is only noted
+      // in the message. The free sandwich adds its 0-EGP line
+      // only once the cart also holds WHEEL_SANDWICH_MIN or
+      // more sandwiches; below that effect.sandwichPending is
+      // set and nothing is added.
+      function wheelEffectCalc(prizeId, sandwichChoice, subtotal, feeRaw, village, sandwichQty) {
+        var effect = { discount: 0, fee: feeRaw, freeLine: "", freeDelivery: false, sandwichPending: false, minPending: false };
         var key = WHEEL_LEGACY_IDS[prizeId] || prizeId;
+        if (key === "sandwich" && (sandwichQty || 0) < WHEEL_SANDWICH_MIN) {
+          effect.sandwichPending = true;
+        }
+        if (!((subtotal || 0) > WHEEL_MIN_SUBTOTAL)) {
+          effect.minPending = true;
+          return effect;
+        }
         if (key === "fries") {
           effect.freeLine = "باكت بطاطس (هدية عجلة الحظ)";
         } else if (key === "sandwich") {
-          effect.freeLine = sandwichChoice
-            ? "ساندوتش " + sandwichChoice + " (هدية عجلة الحظ)"
-            : "ساندوتش هدية من اختيار العميل (هدية عجلة الحظ)";
+          if ((sandwichQty || 0) >= WHEEL_SANDWICH_MIN) {
+            effect.freeLine = sandwichChoice
+              ? "ساندوتش " + sandwichChoice + " (هدية عجلة الحظ)"
+              : "ساندوتش هدية من اختيار العميل (هدية عجلة الحظ)";
+          } else {
+            effect.sandwichPending = true;
+          }
         } else if (key === "delivery") {
           if (village !== "other" && village !== "pickup" && feeRaw > 0) {
             effect.fee = 0;
@@ -2017,6 +2040,44 @@
       // don't retype them; nothing is sent anywhere except the
       // WhatsApp message the customer taps to send.
       var cart = {}; // cartId -> quantity (variant ids included, e.g. "grills-7-w1")
+      // Total quantity of «الساندوتشات» items in the cart — the
+      // count the free-sandwich prize condition is measured on.
+      function sandwichQtyInCart() {
+        var qty = 0;
+        Object.keys(cart).forEach(function (id) {
+          if (id.indexOf("sandwiches-") === 0) qty += cart[id] || 0;
+        });
+        return qty;
+      }
+      // Whether the active prize actually applies to the order
+      // being built right now. No prize applies until the
+      // items subtotal exceeds WHEEL_MIN_SUBTOTAL (100 EGP,
+      // before any prize discount or delivery fee), and the
+      // free sandwich also needs WHEEL_SANDWICH_MIN or more
+      // sandwiches in the cart. While a condition is unmet
+      // the prize is not added to the order, not claimed in
+      // the WhatsApp message, its code is not sent, and it
+      // is not consumed — it stays valid until it expires.
+      function wheelPrizeApplies(active, subtotal) {
+        if (!active) return false;
+        var total = typeof subtotal === "number" ? subtotal : cartTotals().total;
+        if (!(total > WHEEL_MIN_SUBTOTAL)) return false;
+        if (active.prize.id === "sandwich" && sandwichQtyInCart() < WHEEL_SANDWICH_MIN) return false;
+        return true;
+      }
+      // "لسه محتاج … كمان" for the sandwiches still missing.
+      function sandwichNeededText(needed) {
+        if (needed === 1) return "لسه محتاج ساندوتش واحد كمان عشان يتحقق";
+        if (needed === 2) return "لسه محتاج ساندوتشين كمان عشان يتحقق";
+        return "لسه محتاج " + arNum(needed) + " ساندوتشات كمان عشان يتحقق";
+      }
+      // How much more the items subtotal needs to pass 100
+      // (prices are whole pounds, so passing 100 means
+      // reaching at least 101).
+      function wheelMinNeededText(subtotal) {
+        var needed = Math.floor(WHEEL_MIN_SUBTOTAL - (subtotal || 0)) + 1;
+        return "لسه محتاج تزود طلبك " + arNum(needed) + " جنيه كمان على الأقل عشان يعدي ١٠٠ جنيه وتتحقق الجايزة";
+      }
       var cartOverlay = document.getElementById("cartOverlay");
       var cartPanel = cartOverlay.querySelector(".cart-panel");
       var cartList = document.getElementById("cartList");
@@ -2395,8 +2456,9 @@
         var feeRaw = t.count > 0 ? getDeliveryFee() : 0;
         var wheelActive = activeWheelPrize();
         var wheelFx = wheelActive
-          ? wheelEffectCalc(wheelActive.prize.id, wheelActive.sandwichChoice, t.total, feeRaw, deliveryVillage)
-          : { discount: 0, fee: feeRaw, freeLine: "", freeDelivery: false };
+          ? wheelEffectCalc(wheelActive.prize.id, wheelActive.sandwichChoice, t.total, feeRaw, deliveryVillage, sandwichQtyInCart())
+          : { discount: 0, fee: feeRaw, freeLine: "", freeDelivery: false, sandwichPending: false, minPending: false };
+        var wheelApplied = wheelPrizeApplies(wheelActive, t.total);
         var feeNow = wheelFx.fee;
         var discountNow = t.count > 0 ? wheelFx.discount : 0;
         var grandNow = t.total - discountNow + feeNow;
@@ -2430,23 +2492,41 @@
           deliveryRow.hidden = true;
         }
         // Active prize box: what was won and what it does to this
-        // order, plus the sandwich choice when that is the prize
+        // order, plus the sandwich choice when that is the prize.
+        // The ١٠٠ جنيه note always shows; while a condition is
+        // unmet (subtotal not over 100, or fewer than 4
+        // sandwiches for the sandwich prize) the box names what
+        // is still missing instead of claiming the prize, and
+        // the prize stays valid until its 24 hours run out.
         var prizeBox = document.getElementById("wheelPrizeBox");
         if (wheelActive) {
           prizeBox.hidden = false;
           document.getElementById("wheelPrizeTitle").textContent = "جايزة عجلة الحظ: " + wheelPrizeText(wheelActive);
           var effectText = "";
-          if (wheelActive.prize.id === "fries") effectText = "باكت بطاطس هدية هيتضاف مع طلبك ببلاش.";
-          else if (wheelActive.prize.id === "sandwich") effectText = wheelActive.sandwichChoice
-            ? "ساندوتش " + wheelActive.sandwichChoice + " هدية هيتضاف مع طلبك ببلاش."
-            : "اختار الساندوتش الهدية من تحت وهيتضاف مع طلبك ببلاش.";
-          else if (wheelActive.prize.id === "delivery") effectText = deliveryVillage === "other"
-            ? "التوصيل مجاني — رسوم قرية أخرى بتتفق عليها تليفونيًا، والجايزة هتتكتب في رسالة الطلب."
+          if (!wheelApplied) {
+            var pendingNotes = [WHEEL_MIN_NOTE + "."];
+            if (wheelFx.minPending) pendingNotes.push(wheelMinNeededText(t.total) + ".");
+            if (wheelActive.prize.id === "sandwich" && wheelFx.sandwichPending) {
+              pendingNotes.push(WHEEL_SANDWICH_NOTE + ". " +
+                sandwichNeededText(WHEEL_SANDWICH_MIN - sandwichQtyInCart()) + ".");
+            }
+            pendingNotes.push("والجايزة هتفضل معاك لحد ما مدتها تخلص.");
+            effectText = pendingNotes.join(" ");
+          }
+          else if (wheelActive.prize.id === "fries") effectText = "باكت بطاطس هدية هيتضاف مع طلبك ببلاش. " + WHEEL_MIN_NOTE + ".";
+          else if (wheelActive.prize.id === "sandwich") {
+            effectText = (wheelActive.sandwichChoice
+              ? "ساندوتش " + wheelActive.sandwichChoice + " هدية هيتضاف مع طلبك ببلاش. "
+              : "اختار الساندوتش الهدية من تحت وهيتضاف مع طلبك ببلاش. ") +
+              WHEEL_MIN_NOTE + ". " + WHEEL_SANDWICH_NOTE + ".";
+          }
+          else if (wheelActive.prize.id === "delivery") effectText = (deliveryVillage === "other"
+            ? "التوصيل مجاني — رسوم قرية أخرى بتتفق عليها تليفونيًا، والجايزة هتتكتب في رسالة الطلب. "
             : (deliveryVillage === "pickup"
-              ? "التوصيل مجاني — وانت مختار الاستلام من المطعم."
-              : "رسوم التوصيل بقت 0 جنيه في الإجمالي.");
-          else if (discountNow > 0) effectText = "اتخصم " + fmt(discountNow) + " جنيه من إجمالي طلبك.";
-          else effectText = "الخصم هيتطبق على إجمالي طلبك.";
+              ? "التوصيل مجاني — وانت مختار الاستلام من المطعم. "
+              : "رسوم التوصيل بقت 0 جنيه في الإجمالي. ")) + WHEEL_MIN_NOTE + ".";
+          else if (discountNow > 0) effectText = "اتخصم " + fmt(discountNow) + " جنيه من إجمالي طلبك. " + WHEEL_MIN_NOTE + ".";
+          else effectText = "الخصم هيتطبق على إجمالي طلبك. " + WHEEL_MIN_NOTE + ".";
           document.getElementById("wheelPrizeEffect").textContent = effectText;
           document.getElementById("wheelPrizeCountdown").textContent = wheelCountdownText();
           ensureWheelCountdown();
@@ -2542,7 +2622,7 @@
             lines.push("• " + it.n + " × " + cart[id] + " — " + fmt(it.p * cart[id]) + " جنيه (الواحد " + fmt(it.p) + " جنيه)");
           });
           if (wheelFx.freeLine) lines.push("• " + wheelFx.freeLine + " × 1 — 0 جنيه");
-          if (wheelActive) lines.push("جايزة عجلة الحظ: " + wheelPrizeText(wheelActive));
+          if (wheelApplied) lines.push("جايزة عجلة الحظ: " + wheelPrizeText(wheelActive));
           lines.push("");
           if (feeNow > 0 || discountNow > 0 || wheelFx.freeDelivery) {
             lines.push("مجموع الأصناف: " + fmt(t.total) + " جنيه");
@@ -2633,10 +2713,15 @@
         }
         if (cartTotals().count === 0) { e.preventDefault(); return; }
         // A won free sandwich must be chosen (كفتة / كبدة /
-        // حواوشي) before sending, so the kitchen knows which one
-        // to make; point at the choice in the prize box instead.
+        // حواوشي) before sending — but only once it actually
+        // applies (subtotal over 100 EGP and 4+ sandwiches in
+        // the cart), so the kitchen knows which one to make;
+        // point at the choice in the prize box instead. While
+        // a condition is unmet the order sends without the
+        // prize and the prize stays valid.
         var wheelNow = activeWheelPrize();
-        if (wheelNow && wheelNow.prize.id === "sandwich" && !wheelNow.sandwichChoice) {
+        var wheelNowApplied = wheelPrizeApplies(wheelNow, cartTotals().total);
+        if (wheelNowApplied && wheelNow.prize.id === "sandwich" && !wheelNow.sandwichChoice) {
           e.preventDefault();
           orderError.textContent = "اختار الساندوتش الهدية الأول: كفتة ولا كبدة ولا حواوشي";
           orderError.hidden = false;
@@ -2656,11 +2741,13 @@
         // history (طلباتي) FIRST, while the cart still holds the
         // items — the cart is only cleared in the timeout below.
         saveOrderSnapshot();
-        // The prize is spent on this order: mark it used now
-        // (silently — no re-render until the cart clears below, so
-        // the WhatsApp href built above keeps the prize lines).
-        // The next spin is still only 24 hours after the spin.
-        if (wheelNow) {
+        // The prize is spent on this order — only if it actually
+        // applied to it (a pending prize is NOT spent):
+        // mark it used now (silently — no re-render until the
+        // cart clears below, so the WhatsApp href built above
+        // keeps the prize lines). The next spin is still only
+        // 24 hours after the spin.
+        if (wheelNowApplied) {
           var spentState = loadWheelState();
           if (spentState) { spentState.used = true; saveWheelState(spentState); }
         }
@@ -2705,8 +2792,9 @@
           var feeRaw = getDeliveryFee();
           var wheelActive = activeWheelPrize();
           var wheelFx = wheelActive
-            ? wheelEffectCalc(wheelActive.prize.id, wheelActive.sandwichChoice, t.total, feeRaw, deliveryVillage)
-            : { discount: 0, fee: feeRaw, freeLine: "", freeDelivery: false };
+            ? wheelEffectCalc(wheelActive.prize.id, wheelActive.sandwichChoice, t.total, feeRaw, deliveryVillage, sandwichQtyInCart())
+            : { discount: 0, fee: feeRaw, freeLine: "", freeDelivery: false, sandwichPending: false, minPending: false };
+          var wheelApplied = wheelPrizeApplies(wheelActive, t.total);
           var villageInfo = VILLAGES[deliveryVillage] || VILLAGES.pickup;
           var items = Object.keys(CATALOG).filter(function (id) { return cart[id] > 0; }).map(function (id) {
             return { key: id, name: CATALOG[id].n, qty: cart[id], price: CATALOG[id].p };
@@ -2726,8 +2814,12 @@
             items: items,
             subtotal: t.total,
             discount: wheelFx.discount,
-            prize: wheelActive ? wheelPrizeText(wheelActive) : "",
-            prizeCode: wheelActive ? (wheelActive.code || "") : "",
+            // A pending prize (subtotal not over 100 EGP, or
+            // fewer than 4 sandwiches for the sandwich prize)
+            // is not part of this order: no prize, no code sent,
+            // and it stays valid for a later order.
+            prize: wheelApplied ? wheelPrizeText(wheelActive) : "",
+            prizeCode: wheelApplied ? (wheelActive.code || "") : "",
             total: t.total - wheelFx.discount + wheelFx.fee,
             note: custNote.value.trim()
           };
@@ -3330,15 +3422,16 @@
       // while enabled and before endsAt (midnight at the end of
       // the last day). If that request fails the entry point
       // stays hidden — there is no local fallback spin. The
-      // server draws the prize for the customer's mobile number;
-      // the page only animates the disc to the returned segment.
+      // server draws the prize (no phone number involved); the
+      // page only animates the disc to the returned segment.
+      // One spin per 24 hours is locked in this browser only,
+      // from the spunAt kept in abb-wheel-state.
       var wheelBtn = document.getElementById("wheelBtn");
       var wheelOverlay = document.getElementById("wheelOverlay");
       var wheelDisc = document.getElementById("wheelDisc");
       var wheelResult = document.getElementById("wheelResult");
       var wheelNext = document.getElementById("wheelNext");
       var wheelSpinBtn = document.getElementById("wheelSpinBtn");
-      var wheelPhoneInput = document.getElementById("wheelPhone");
       var wheelErrorEl = document.getElementById("wheelError");
       var wheelRotation = 0;
       var wheelSpinning = false;
@@ -3392,34 +3485,6 @@
         wheelErrorEl.textContent = msg || "";
         wheelErrorEl.hidden = !msg;
       }
-      // Loose Egyptian mobile check: fold Arabic-Indic digits,
-      // drop spaces/dashes and a +20 / 0020 country prefix, then
-      // require at least 10 digits. The server validates too.
-      function normalizeWheelPhone(raw) {
-        var digits = String(raw || "")
-          .replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 1632); })
-          .replace(/[۰-۹]/g, function (c) { return String(c.charCodeAt(0) - 1776); })
-          .replace(/[\s\-()]/g, "");
-        if (digits.indexOf("+20") === 0) digits = "0" + digits.slice(3);
-        else if (digits.indexOf("0020") === 0) digits = "0" + digits.slice(4);
-        return digits;
-      }
-      function isValidWheelPhone(raw) {
-        var digits = normalizeWheelPhone(raw);
-        return /^\+?\d+$/.test(digits) && digits.replace(/\D/g, "").length >= 10;
-      }
-      function prefillWheelPhone() {
-        if (wheelPhoneInput.value.trim()) return;
-        var state = loadWheelState();
-        if (state && state.phone) { wheelPhoneInput.value = state.phone; return; }
-        try {
-          var saved = JSON.parse(localStorage.getItem("abb-customer") || "null");
-          if (saved && saved.phone) wheelPhoneInput.value = saved.phone;
-        } catch (err) { /* no saved customer */ }
-        if (!wheelPhoneInput.value && custPhone.value.trim()) {
-          wheelPhoneInput.value = custPhone.value.trim();
-        }
-      }
       function syncSandwichChoicePills(choice) {
         document.querySelectorAll("[data-sandwich-choice]").forEach(function (b) {
           b.classList.toggle("active", b.getAttribute("data-sandwich-choice") === choice);
@@ -3436,10 +3501,10 @@
         wheelDisc.style.transition = "";
       }
       // Shows the recorded spin (active prize with its live
-      // countdown, حظ أوفر, used, or expired) and whether the
-      // entered number may spin. The server is the authority:
-      // the button only locks locally when the entered number
-      // is the one that already spun within 24 hours.
+      // countdown, حظ أوفر, used, or expired). The spin lock is
+      // this browser's own: within 24 hours of spunAt the
+      // button stays locked with the next-spin countdown and
+      // no server call is made.
       function renderWheelState(already) {
         var state = loadWheelState();
         var choiceBox = document.getElementById("wheelSandwichChoice");
@@ -3472,7 +3537,7 @@
           wheelSpinBtn.textContent = "لف العجلة";
           return;
         }
-        var prefix = already ? "انت لفّيت قبل كده برقم الموبايل ده. " : "";
+        var prefix = already ? "انت لفّيت قبل كده. " : "";
         if (prize.id === "luck") {
           wheelResult.textContent = prefix + "حظ أوفر المرة اللي جاية!";
         } else if (state.used) {
@@ -3481,7 +3546,8 @@
           wheelResult.textContent = prefix + "كسبت: " + wheelPrizeText({ prize: prize, sandwichChoice: state.sandwichChoice }) + " — بس مدتها انتهت.";
         } else {
           wheelResult.textContent = prefix + "مبروك! كسبت: " + wheelPrizeText({ prize: prize, sandwichChoice: state.sandwichChoice }) +
-            " — الجايزة هتفضل معاك ٢٤ ساعة وهتتطبق تلقائيًا على طلبك." +
+            " — الجايزة هتفضل معاك ٢٤ ساعة وهتتطبق تلقائيًا على طلبك. " + WHEEL_MIN_NOTE + "." +
+            (prize.id === "sandwich" ? " " + WHEEL_SANDWICH_NOTE + "." : "") +
             (prize.id === "sandwich" && !state.sandwichChoice ? " اختار الساندوتش من تحت." : "");
         }
         wheelResult.hidden = false;
@@ -3491,17 +3557,13 @@
         wheelNext.textContent = countdown;
         wheelNext.hidden = !countdown;
         ensureWheelCountdown();
-        var entered = normalizeWheelPhone(wheelPhoneInput.value);
-        var samePhone = !state.phone || !entered ||
-          normalizeWheelPhone(state.phone) === entered;
-        wheelSpinBtn.disabled = samePhone && !canSpin;
+        wheelSpinBtn.disabled = !canSpin;
         wheelSpinBtn.textContent = wheelSpinBtn.disabled ? "لفّيت النهاردة" : "لف العجلة";
         parkWheelDisc(prize);
       }
       function openWheel() {
         updateWheelEntry();
         if (!wheelIsOn()) return;
-        prefillWheelPhone();
         wheelError("");
         renderWheelState();
         wheelOverlay.classList.add("open");
@@ -3518,10 +3580,6 @@
       document.getElementById("wheelClose").addEventListener("click", closeWheel);
       wheelOverlay.addEventListener("click", function (e) { if (e.target === wheelOverlay) closeWheel(); });
       document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeWheel(); });
-      wheelPhoneInput.addEventListener("input", function () {
-        wheelError("");
-        if (!wheelSpinning) renderWheelState();
-      });
       function animateWheelTo(prize, done) {
         var idx = WHEEL_PRIZES.indexOf(prize);
         var center = idx * WHEEL_SEG + WHEEL_SEG / 2;
@@ -3545,33 +3603,27 @@
           wheelError("العجلة مقفولة دلوقتي.");
           return;
         }
-        var phone = normalizeWheelPhone(wheelPhoneInput.value);
-        if (!isValidWheelPhone(phone)) {
-          wheelError("اكتب رقم موبايل صحيح الأول عشان تلف العجلة.");
-          wheelPhoneInput.focus();
+        // Browser-only lock: spun less than 24 hours ago in
+        // this browser — show the recorded state, no server call.
+        var lockedState = loadWheelState();
+        if (lockedState && !canSpinWheel(lockedState)) {
+          renderWheelState(true);
           return;
         }
         wheelError("");
         wheelSpinning = true;
         wheelSpinBtn.disabled = true;
-        wheelSpinBtn.textContent = "جاري التحقق…";
+        wheelSpinBtn.textContent = "جاري اللف…";
         fetch("/api/wheel", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "spin", phone: phone })
+          body: JSON.stringify({ action: "spin" })
         }).then(function (res) {
           return res.json().catch(function () { return null; }).then(function (data) {
             return { status: res.status, data: data };
           });
         }).then(function (r) {
           var data = r.data;
-          if (r.status === 400 || (data && data.error === "bad phone")) {
-            wheelSpinning = false;
-            wheelSpinBtn.disabled = false;
-            wheelSpinBtn.textContent = "لف العجلة";
-            wheelError("رقم الموبايل مش صحيح — راجعه وحاول تاني.");
-            return;
-          }
           if (!data || !data.ok) {
             wheelSpinning = false;
             if (data && data.error === "wheel off") {
@@ -3594,33 +3646,18 @@
             wheelError("تعذر الاتصال — جرّب تاني.");
             return;
           }
-          // Keep a sandwich choice already made for this same
-          // prize (e.g. an "already spun" reply for it).
-          var prev = loadWheelState();
-          var keepChoice = prev && prev.code && data.code && prev.code === data.code
-            ? (prev.sandwichChoice || "") : "";
           var spunMs = wheelTimeMs(data.spunAt) || Date.now();
           saveWheelState({
             prizeId: prize.id,
             prizeLabel: data.prizeLabel || prize.name,
             code: data.code || "",
-            phone: phone,
             spunAt: data.spunAt || new Date(spunMs).toISOString(),
             lastSpinAt: spunMs,
             expiresAt: data.expiresAt || new Date(spunMs + WHEEL_DAY_MS).toISOString(),
             nextSpinAt: data.nextSpinAt || new Date(spunMs + WHEEL_DAY_MS).toISOString(),
-            sandwichChoice: keepChoice,
+            sandwichChoice: "",
             used: !!data.used
           });
-          if (data.already) {
-            // Already spun within 24 hours: show the existing
-            // prize (or حظ أوفر / used) and the countdown to
-            // the next spin — no new draw, no re-animation.
-            wheelSpinning = false;
-            renderWheelState(true);
-            renderCart();
-            return;
-          }
           wheelSpinBtn.textContent = "بتلف…";
           wheelResult.hidden = true;
           wheelNext.hidden = true;
