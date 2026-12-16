@@ -1444,7 +1444,7 @@
           <h2>عجلة الحظ</h2>
           <button type="button" class="cart-close" id="wheelClose" aria-label="إغلاق عجلة الحظ">×</button>
         </div>
-        <p class="wheel-sub">لف العجلة مرة واحدة كل ٢٤ ساعة من نفس المتصفح، والجايزة هتفضل معاك ٢٤ ساعة وتتطبق تلقائيًا على طلبك. الجايزة بتتحقق لما طلبك يعدي ١٠٠ جنيه. الساندوتش الهدية بيتحقق لما تطلب ٤ ساندوتشات أو أكتر.</p>
+        <p class="wheel-sub">لف العجلة مرة واحدة كل ٢٤ ساعة من نفس المتصفح، والجايزة هتفضل معاك ٢٤ ساعة وتتطبق تلقائيًا على طلبك. الجايزة بتتحقق لما طلبك يوصل ١٠٠ جنيه أو أكتر. الساندوتش الهدية بيتحقق لما تطلب ٤ ساندوتشات أو أكتر.</p>
         <div class="wheel-wrap">
           <div class="wheel-pointer" aria-hidden="true"></div>
           <div class="wheel-disc" id="wheelDisc"></div>
@@ -1771,14 +1771,14 @@
       var WHEEL_STATE_KEY = "abb-wheel-state";
       var WHEEL_DAY_MS = 24 * 60 * 60 * 1000;
       // Every prize only applies when the items subtotal
-      // EXCEEDS 100 EGP (strictly more than 100, before the
-      // prize discount and before the delivery fee); at 100
-      // or less it stays valid, unconsumed, until its
+      // reaches 100 EGP or more (100 exactly counts, before
+      // the prize discount and before the delivery fee);
+      // below 100 it stays valid, unconsumed, until its
       // 24 hours run out. The free-sandwich prize has one
       // more condition on top: 4 or more sandwiches (total
       // quantity from the «الساندوتشات» category).
       var WHEEL_MIN_SUBTOTAL = 100;
-      var WHEEL_MIN_NOTE = "الجايزة بتتحقق لما طلبك يعدي ١٠٠ جنيه";
+      var WHEEL_MIN_NOTE = "الجايزة بتتحقق لما طلبك يوصل ١٠٠ جنيه أو أكتر";
       var WHEEL_SANDWICH_MIN = 4;
       var WHEEL_SANDWICH_NOTE = "الساندوتش الهدية بيتحقق لما تطلب ٤ ساندوتشات أو أكتر";
       // Prize keys match the server contract exactly. The 0%-odds
@@ -1875,8 +1875,8 @@
       // order type itself — "takeaway" / "dinein" — outside it,
       // where there is no fee to zero) and how many sandwiches
       // the cart holds, what the prize does to the bill. No
-      // prize does anything at all until the subtotal exceeds
-      // WHEEL_MIN_SUBTOTAL: at 100 or less effect.minPending
+      // prize does anything at all until the subtotal reaches
+      // WHEEL_MIN_SUBTOTAL: below 100 effect.minPending
       // is set and the bill is untouched (no free line, no
       // discount, no zeroed fee). Free delivery zeroes a real
       // village fee; for قرية أخرى the fee is agreed by phone,
@@ -1891,7 +1891,7 @@
         if (key === "sandwich" && (sandwichQty || 0) < WHEEL_SANDWICH_MIN) {
           effect.sandwichPending = true;
         }
-        if (!((subtotal || 0) > WHEEL_MIN_SUBTOTAL)) {
+        if (!((subtotal || 0) >= WHEEL_MIN_SUBTOTAL)) {
           effect.minPending = true;
           return effect;
         }
@@ -2034,7 +2034,7 @@
       }
       // Whether the active prize actually applies to the order
       // being built right now. No prize applies until the
-      // items subtotal exceeds WHEEL_MIN_SUBTOTAL (100 EGP,
+      // items subtotal reaches WHEEL_MIN_SUBTOTAL (100 EGP,
       // before any prize discount or delivery fee), and the
       // free sandwich also needs WHEEL_SANDWICH_MIN or more
       // sandwiches in the cart. While a condition is unmet
@@ -2044,7 +2044,7 @@
       function wheelPrizeApplies(active, subtotal) {
         if (!active) return false;
         var total = typeof subtotal === "number" ? subtotal : cartTotals().total;
-        if (!(total > WHEEL_MIN_SUBTOTAL)) return false;
+        if (!(total >= WHEEL_MIN_SUBTOTAL)) return false;
         if (active.prize.id === "sandwich" && sandwichQtyInCart() < WHEEL_SANDWICH_MIN) return false;
         return true;
       }
@@ -2054,12 +2054,11 @@
         if (needed === 2) return "لسه محتاج ساندوتشين كمان عشان يتحقق";
         return "لسه محتاج " + arNum(needed) + " ساندوتشات كمان عشان يتحقق";
       }
-      // How much more the items subtotal needs to pass 100
-      // (prices are whole pounds, so passing 100 means
-      // reaching at least 101).
+      // How much more the items subtotal needs to reach 100
+      // (100 exactly counts, so the shortfall is 100 - subtotal).
       function wheelMinNeededText(subtotal) {
-        var needed = Math.floor(WHEEL_MIN_SUBTOTAL - (subtotal || 0)) + 1;
-        return "لسه محتاج تزود طلبك " + arNum(needed) + " جنيه كمان على الأقل عشان يعدي ١٠٠ جنيه وتتحقق الجايزة";
+        var needed = Math.ceil(WHEEL_MIN_SUBTOTAL - (subtotal || 0));
+        return "لسه محتاج تزود طلبك " + arNum(needed) + " جنيه كمان على الأقل عشان يوصل ١٠٠ جنيه وتتحقق الجايزة";
       }
       var cartOverlay = document.getElementById("cartOverlay");
       var cartPanel = cartOverlay.querySelector(".cart-panel");
@@ -2430,7 +2429,7 @@
         // Active prize box: what was won and what it does to this
         // order, plus the sandwich choice when that is the prize.
         // The ١٠٠ جنيه note always shows; while a condition is
-        // unmet (subtotal not over 100, or fewer than 4
+        // unmet (subtotal below 100, or fewer than 4
         // sandwiches for the sandwich prize) the box names what
         // is still missing instead of claiming the prize, and
         // the prize stays valid until its 24 hours run out.
@@ -2627,7 +2626,7 @@
         if (cartTotals().count === 0) { e.preventDefault(); return; }
         // A won free sandwich must be chosen (كفتة / كبدة /
         // حواوشي) before sending — but only once it actually
-        // applies (subtotal over 100 EGP and 4+ sandwiches in
+        // applies (subtotal 100 EGP or more and 4+ sandwiches in
         // the cart), so the kitchen knows which one to make;
         // point at the choice in the prize box instead. While
         // a condition is unmet the order sends without the
@@ -2728,7 +2727,7 @@
             items: items,
             subtotal: t.total,
             discount: wheelFx.discount,
-            // A pending prize (subtotal not over 100 EGP, or
+            // A pending prize (subtotal below 100 EGP, or
             // fewer than 4 sandwiches for the sandwich prize)
             // is not part of this order: no prize, no code sent,
             // and it stays valid for a later order.
