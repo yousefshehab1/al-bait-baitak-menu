@@ -51,7 +51,8 @@ module.exports = async (req, res) => {
       return res.status(200).json(data);
     }
     if (b.action === 'adminGet' || b.action === 'adminSave') {
-      const expected = process.env.DASHBOARD_PASSWORD;
+      // Wheel admin has its own password, separate from the dashboard PIN.
+      const expected = process.env.WHEEL_PASSWORD || process.env.DASHBOARD_PASSWORD;
       if (!expected) return res.status(500).json({ ok: false, error: 'server not configured' });
       if (b.password !== expected) {
         return res.status(401).json({ ok: false, error: 'wrong password' });
