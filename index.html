@@ -1086,6 +1086,24 @@
         box-shadow: var(--shadow);
       }
       .dash-wheel h3 { margin: 0; font-size: 1.2rem; font-weight: 900; }
+      /* Locked until its own password is entered: only the title,
+         the password field, and the unlock button show. */
+      .dash-wheel-lock { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 12px; }
+      .dash-wheel-lock[hidden], .dash-wheel-controls[hidden] { display: none; }
+      .dash-wheel-lock-field { flex: 1 1 180px; min-width: 0; }
+      .dash-wheel-lock-field label {
+        display: block; font-weight: 800; font-size: .9rem;
+        color: var(--ink-soft); margin-bottom: 4px;
+      }
+      .dash-wheel-lock-field input {
+        width: 100%; min-height: 46px;
+        padding: 8px 12px;
+        border: 1.5px solid var(--line); border-radius: 12px;
+        background: var(--surface-2); color: var(--ink);
+        font: inherit; font-size: 1rem; font-weight: 800;
+      }
+      .dash-wheel-lock-field input:focus { outline: none; border-color: var(--gold); }
+      .dash-wheel .btn-refresh:disabled { opacity: .55; box-shadow: none; }
       .dash-wheel-status { color: var(--ink-soft); font-weight: 700; margin: 4px 0 12px; font-size: .95rem; }
       .dash-wheel-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 12px; }
       .dash-wheel-days { flex: 1 1 130px; min-width: 0; }
@@ -1376,18 +1394,27 @@
           </div>
           <section class="dash-wheel" aria-label="إعدادات عجلة الحظ">
             <h3>عجلة الحظ</h3>
-            <p class="dash-wheel-status" id="wheelAdminStatus">العجلة مقفولة</p>
-            <div class="dash-wheel-row">
-              <div class="dash-wheel-days">
-                <label for="wheelDays">مدة التشغيل (بالأيام)</label>
-                <input id="wheelDays" type="number" inputmode="numeric" min="1" max="30" step="1" value="3" />
+            <div class="dash-wheel-lock" id="wheelAdminLock">
+              <div class="dash-wheel-lock-field">
+                <label for="wheelAdminPassword">الباسورد</label>
+                <input id="wheelAdminPassword" type="password" autocomplete="off" enterkeyhint="go" />
               </div>
-              <button type="button" class="btn-refresh" id="wheelToggleBtn">تشغيل العجلة</button>
-              <button type="button" class="btn-refresh ghost" id="wheelSaveBtn">حفظ النسب والمدة</button>
+              <button type="button" class="btn-refresh dash-wheel-unlock" id="wheelUnlockBtn">دخل الباسورد</button>
             </div>
-            <div class="dash-wheel-odds" id="wheelOddsGrid"></div>
             <p class="dash-error" id="wheelAdminError" role="alert" hidden></p>
-            <p class="dash-wheel-note">مجموع نسب الجوائز لازم يكون 100%. الجايزة اللي نسبتها 0% بتظهر في العجلة للتشويق بس محدش بيكسبها. لما تشغّل العجلة بتظهر عند العملاء كلهم، ويوم التشغيل بيتحسب أول يوم، ونهايتها دايمًا آخر اليوم الساعة ١٢ بالليل.</p>
+            <div class="dash-wheel-controls" id="wheelAdminControls" hidden>
+              <p class="dash-wheel-status" id="wheelAdminStatus">العجلة مقفولة</p>
+              <div class="dash-wheel-row">
+                <div class="dash-wheel-days">
+                  <label for="wheelDays">مدة التشغيل (بالأيام)</label>
+                  <input id="wheelDays" type="number" inputmode="numeric" min="1" max="30" step="1" value="3" />
+                </div>
+                <button type="button" class="btn-refresh" id="wheelToggleBtn">تشغيل العجلة</button>
+                <button type="button" class="btn-refresh ghost" id="wheelSaveBtn">حفظ النسب والمدة</button>
+              </div>
+              <div class="dash-wheel-odds" id="wheelOddsGrid"></div>
+              <p class="dash-wheel-note">مجموع نسب الجوائز لازم يكون 100%. الجايزة اللي نسبتها 0% بتظهر في العجلة للتشويق بس محدش بيكسبها. لما تشغّل العجلة بتظهر عند العملاء كلهم، ويوم التشغيل بيتحسب أول يوم، ونهايتها دايمًا آخر اليوم الساعة ١٢ بالليل.</p>
+            </div>
           </section>
           <div class="dash-filter" role="group" aria-label="فلتر الفترة">
             <div class="dash-filter-field">
@@ -2961,7 +2988,7 @@
         // remembered, so opening always starts at the PIN prompt.
         dashAuthPin = "";
         dashKnownCount = null;
-        wheelAdminRendered = false;
+        lockWheelAdmin();
         // Default period = the current month, auto-rolling as
         // months change; manual changes last only this session.
         var now = new Date();
@@ -2982,6 +3009,7 @@
         // to the prompt, so the next entry asks for it again.
         dashAuthPin = "";
         dashKnownCount = null;
+        lockWheelAdmin();
         document.getElementById("pinEnter").value = "";
         showDashView("unlock");
         if (!cartOverlay.classList.contains("open") && !ordersOverlay.classList.contains("open") && !weightOverlay.classList.contains("open") && !optionsOverlay.classList.contains("open")) {
@@ -3293,9 +3321,8 @@
           noteDashboardCount(rows.length);
           dashLoadError.hidden = true;
           renderDashboard(rows);
-          // Fill the wheel controls once per entry; the 30-second
-          // poll must never overwrite odds being edited.
-          if (!wheelAdminRendered) { wheelAdminRendered = true; renderWheelAdmin(); }
+          // Wheel settings are NOT loaded here: that section has
+          // its own password and stays locked until it is entered.
         }).catch(function (err) {
           dashLoading = false;
           dashStatus.hidden = true;
@@ -3696,14 +3723,21 @@
       fetchWheelStatus();
       ensureWheelCountdown();
 
-      // Admin controls (inside لوحة المتابعة, behind the PIN).
-      // Settings live on the server: adminGet loads them when
-      // the dashboard opens, adminSave stores toggle + days +
-      // odds. The PIN is the one entered this session, kept in
-      // memory only (dashAuthPin), never in localStorage.
-      var wheelAdminRendered = false;
+      // Admin controls (inside لوحة المتابعة). The wheel section
+      // has its OWN password, separate from the dashboard PIN:
+      // after the dashboard opens it shows only its title and a
+      // password field, and the controls stay hidden until that
+      // password is entered and the server accepts it (adminGet).
+      // The entered password is kept in memory only for adminSave
+      // during this dashboard entry, never in localStorage, and
+      // leaving the dashboard re-locks the section and forgets it.
       var wheelAdminSettings = null;
       var wheelAdminBusy = false;
+      var wheelAdminPassword = "";
+      var wheelAdminUnlocked = false;
+      // Bumped on every lock so an unlock reply that lands after
+      // the dashboard was closed cannot reopen the section.
+      var wheelAdminLockGen = 0;
       (function buildWheelOddsInputs() {
         document.getElementById("wheelOddsGrid").innerHTML = WHEEL_PRIZES.map(function (p) {
           return '<div class="dash-wheel-odd"><label for="wheelOdds-' + p.id + '">' + p.name + ' (%)</label>' +
@@ -3768,32 +3802,65 @@
         wheelAdminBusy = busy;
         document.getElementById("wheelToggleBtn").disabled = busy;
         document.getElementById("wheelSaveBtn").disabled = busy;
+        document.getElementById("wheelUnlockBtn").disabled = busy;
       }
-      // Called once per dashboard entry (after the PIN check):
-      // load the server settings into the controls.
-      function renderWheelAdmin() {
-        if (!dashAuthPin) return;
+      // Re-lock the wheel section and forget its password. Called
+      // when the dashboard opens and when it closes, so the
+      // section always starts locked behind its own password.
+      function lockWheelAdmin() {
+        wheelAdminLockGen++;
+        wheelAdminPassword = "";
+        wheelAdminUnlocked = false;
+        wheelAdminSettings = null;
+        setWheelAdminBusy(false);
+        document.getElementById("wheelAdminPassword").value = "";
+        document.getElementById("wheelAdminLock").hidden = false;
+        document.getElementById("wheelAdminControls").hidden = true;
+        wheelAdminError("");
+      }
+      // The server decides whether the entered password is right:
+      // adminGet returns the settings only when it is. A 401
+      // shows «الباسورد غلط» and the section stays locked.
+      function unlockWheelAdmin() {
+        if (wheelAdminBusy || wheelAdminUnlocked) return;
+        var entered = document.getElementById("wheelAdminPassword").value.trim();
+        if (!entered) {
+          wheelAdminError("دخل الباسورد الأول");
+          document.getElementById("wheelAdminPassword").focus();
+          return;
+        }
+        var gen = wheelAdminLockGen;
         setWheelAdminBusy(true);
-        document.getElementById("wheelAdminStatus").textContent = "جاري تحميل إعدادات العجلة…";
-        wheelAdminPost({ action: "adminGet", password: dashAuthPin }).then(function (r) {
+        wheelAdminError("");
+        wheelAdminPost({ action: "adminGet", password: entered }).then(function (r) {
+          if (gen !== wheelAdminLockGen) return;
           setWheelAdminBusy(false);
           if (r.status === 401) {
-            wheelAdminError("الرقم السري غلط — حاول تاني");
-            document.getElementById("wheelAdminStatus").textContent = "تعذر تحميل إعدادات العجلة.";
+            wheelAdminError("الباسورد غلط");
+            document.getElementById("wheelAdminPassword").value = "";
+            document.getElementById("wheelAdminPassword").focus();
             return;
           }
           if (!r.data || !r.data.ok || !r.data.settings) {
             wheelAdminError("تعذر تحميل إعدادات العجلة — جرّب تاني.");
-            document.getElementById("wheelAdminStatus").textContent = "تعذر تحميل إعدادات العجلة.";
             return;
           }
+          wheelAdminPassword = entered;
+          wheelAdminUnlocked = true;
+          document.getElementById("wheelAdminPassword").value = "";
+          document.getElementById("wheelAdminLock").hidden = true;
+          document.getElementById("wheelAdminControls").hidden = false;
           renderWheelAdminSettings(r.data.settings);
         }).catch(function () {
+          if (gen !== wheelAdminLockGen) return;
           setWheelAdminBusy(false);
           wheelAdminError("تعذر تحميل إعدادات العجلة — جرّب تاني.");
-          document.getElementById("wheelAdminStatus").textContent = "تعذر تحميل إعدادات العجلة.";
         });
       }
+      document.getElementById("wheelUnlockBtn").addEventListener("click", unlockWheelAdmin);
+      document.getElementById("wheelAdminPassword").addEventListener("keydown", function (e) {
+        if (e.key === "Enter") unlockWheelAdmin();
+      });
       function validWheelAdminInputs(inputs) {
         if (!inputs.days || inputs.days < 1 || inputs.days > 30) {
           wheelAdminError("مدة التشغيل لازم تكون من يوم واحد لحد 30 يوم.");
@@ -3807,20 +3874,21 @@
         return true;
       }
       function saveWheelAdmin(enabled) {
-        if (wheelAdminBusy || !dashAuthPin) return;
+        if (wheelAdminBusy || !wheelAdminUnlocked || !wheelAdminPassword) return;
         var inputs = readWheelAdminInputs();
         if (!validWheelAdminInputs(inputs)) return;
         setWheelAdminBusy(true);
         wheelAdminPost({
           action: "adminSave",
-          password: dashAuthPin,
+          password: wheelAdminPassword,
           enabled: !!enabled,
           days: inputs.days,
           odds: inputs.odds
         }).then(function (r) {
           setWheelAdminBusy(false);
           if (r.status === 401) {
-            wheelAdminError("الرقم السري غلط — حاول تاني");
+            lockWheelAdmin();
+            wheelAdminError("الباسورد غلط");
             return;
           }
           if (!r.data || !r.data.ok || !r.data.settings) {
@@ -3838,7 +3906,7 @@
         // Saving preserves the current on/off state, so it needs
         // the loaded server settings first — never guess it.
         if (!wheelAdminSettings) {
-          wheelAdminError("استنى تحميل إعدادات العجلة الأول، أو اقفل الإدارة وافتحها تاني.");
+          wheelAdminError("اقفل الإدارة وافتحها تاني، وبعدين دخل باسورد العجلة.");
           return;
         }
         saveWheelAdmin(!!wheelAdminSettings.enabled);
