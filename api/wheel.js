@@ -37,9 +37,17 @@ module.exports = async (req, res) => {
     }
     const b = (req.body && typeof req.body === 'object') ? req.body : {};
     if (b.action === 'spin') {
-      // No phone binding: one spin per 24h is enforced in the customer's
-      // browser; the server only draws and logs the prize.
-      const data = await callScript({ action: 'wheelSpin' });
+      // One spin per 24h per network address, enforced server-side so
+      // clearing browser data does not grant another spin. The browser
+      // lock stays as a first line; the IP check is the real guard.
+      const fwd = req.headers['x-forwarded-for'];
+      const ip = (Array.isArray(fwd) ? fwd[0] : String(fwd || ''))
+        .split(',')[0].trim() || req.headers['x-real-ip'] || '';
+      const data = await callScript({
+        action: 'wheelSpin',
+        ip: String(ip).slice(0, 64),
+        ua: String(req.headers['user-agent'] || '').slice(0, 200)
+      });
       return res.status(200).json(data);
     }
     if (b.action === 'adminGet' || b.action === 'adminSave') {
