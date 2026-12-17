@@ -2047,6 +2047,49 @@
         }
         return active.prize.name;
       }
+      // Normal menu price of an item by its exact menu name, so
+      // the sales log always records a prize at the price the
+      // menu charges today (never a stale hardcoded copy). The
+      // fallback only covers the item being renamed/removed.
+      function menuPriceByName(name, fallback) {
+        var ids = Object.keys(CATALOG);
+        for (var i = 0; i < ids.length; i++) {
+          if (CATALOG[ids[i]].n === name) return CATALOG[ids[i]].p;
+        }
+        return fallback;
+      }
+      // The prize as it is recorded in the restaurant's sales
+      // log (owner decision): at its NORMAL price, as if the
+      // customer had paid for it — fries at the باكت بطاطس menu
+      // price, the free sandwich at that sandwich's menu price,
+      // free delivery at the village fee, and a % discount at
+      // the discount amount. Only the log sees this line/value:
+      // the cart, the WhatsApp message and what the customer
+      // actually pays stay exactly as they were. Returns null
+      // when there is no applied prize to record; value is 0
+      // for free delivery with no fee to waive (قرية أخرى /
+      // تيك أواي / هاكل عندكم), where the log note alone marks
+      // the prize and the logged total is the payable total.
+      function wheelPrizeLogLine(active, fx, feeRaw) {
+        if (!active || !fx) return null;
+        var id = active.prize.id;
+        if (id === "fries") {
+          return { name: fx.freeLine || "باكت بطاطس هدية", value: menuPriceByName("باكت بطاطس", 20) };
+        }
+        if (id === "sandwich") {
+          var menuName = active.sandwichChoice === "كبدة"
+            ? "ساندوتش كبدة اسكندراني عيش بلدي"
+            : (active.sandwichChoice === "حواوشي" ? "حواوشي" : "ساندوتش كفتة");
+          return { name: fx.freeLine || ("ساندوتش " + (active.sandwichChoice || "") + " (هدية عجلة الحظ)"), value: menuPriceByName(menuName, 30) };
+        }
+        if (id === "delivery") {
+          return { name: "توصيل مجاني (جايزة عجلة الحظ)", value: fx.freeDelivery ? (feeRaw || 0) : 0 };
+        }
+        if (id === "off5" || id === "off10") {
+          return { name: "خصم عجلة الحظ (" + (id === "off5" ? "٥" : "١٠") + "٪)", value: fx.discount || 0 };
+        }
+        return null;
+      }
 
       // Live countdown for a won prize (and for the next spin
       // after حظ أوفر / a used prize). Shown in the wheel modal
@@ -2892,7 +2935,11 @@
           // Also record the order in the restaurant's own order log
           // (fire-and-forget: it can never block or break the
           // WhatsApp send, this snapshot, or the cart clearing).
-          logOrderToRestaurant(order);
+          // The snapshot above (طلباتي) and the WhatsApp message
+          // keep the payable total with the gift at 0; only the
+          // sales log gets the prize at its normal price.
+          var prizeLog = wheelApplied ? wheelPrizeLogLine(wheelActive, wheelFx, feeRaw) : null;
+          logOrderToRestaurant(order, prizeLog);
         } catch (err) { /* storage unavailable: ordering still works */ }
       }
       // Restaurant-side order log: posts each sent order to the
@@ -2901,9 +2948,27 @@
       // kind lives in this page. Strictly fire-and-forget — any
       // failure (offline, slow network, endpoint down) is
       // swallowed and the order flow continues untouched.
-      function logOrderToRestaurant(order) {
+      // Sales recording (owner decision): an applied wheel prize
+      // is recorded at its normal price — the log items carry
+      // the prize line at that price (replacing the gift's
+      // 0-EGP line) and the logged total is the customer's
+      // payable total plus the prize value, so dashboard
+      // revenue counts the full price. The note marks the prize
+      // and what the customer actually paid, so the log row
+      // still reconciles with the WhatsApp message. Without a
+      // prize the payload is exactly as before.
+      function logOrderToRestaurant(order, prizeLog) {
         try {
-          var itemsStr = (order.items || []).map(function (it) {
+          var prizeValue = prizeLog ? (prizeLog.value || 0) : 0;
+          var logItems = (order.items || []).filter(function (it) {
+            // The gift's 0-EGP line is replaced below by the
+            // same prize at its normal price — never both.
+            return !(prizeLog && it.key === "wheel-gift");
+          });
+          if (prizeLog && prizeValue > 0) {
+            logItems.push({ key: "wheel-prize", name: prizeLog.name, qty: 1, price: prizeValue });
+          }
+          var itemsStr = logItems.map(function (it) {
             return it.name + " × " + it.qty + " — " + fmt((it.price || 0) * (it.qty || 0)) + " جنيه";
           }).join("؛ ");
           var logNoteParts = [];
@@ -2913,7 +2978,11 @@
           // type itself otherwise).
           logNoteParts.push("[" + orderTypeLabel(order.orderType) + "]");
           if (order.note) logNoteParts.push(order.note);
-          if (order.prize) logNoteParts.push("[عجلة الحظ: " + order.prize + "]");
+          if (order.prize) {
+            logNoteParts.push(prizeValue > 0
+              ? "[جايزة عجلة الحظ: " + order.prize + " — اتسجلت في المبيعات بسعرها العادي " + fmt(prizeValue) + " جنيه، والعميل دفع " + fmt(order.total || 0) + " جنيه]"
+              : "[جايزة عجلة الحظ: " + order.prize + "]");
+          }
           var logPayload = {
             orderNo: order.orderNo || "",
             date: order.date,
@@ -2922,7 +2991,7 @@
             address: order.address,
             village: order.village,
             items: itemsStr,
-            total: fmt(order.total || 0) + " جنيه",
+            total: fmt((order.total || 0) + prizeValue) + " جنيه",
             delivery: fmt(order.fee || 0) + " جنيه",
             // The order type and the wheel prize ride in the
             // note field so the dashboard shows them with the
