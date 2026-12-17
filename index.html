@@ -1047,6 +1047,52 @@
       @media (prefers-color-scheme: dark) { .wheel-error { color: var(--gold-soft); } }
       .wheel-error[hidden] { display: none; }
 
+      /* Welcome popup: shown once shortly after load while the
+         wheel campaign is on, until the customer closes it. */
+      .wheel-welcome-overlay {
+        position: fixed; inset: 0; z-index: 89;
+        background: rgba(10,5,2,.72);
+        display: none;
+        align-items: center; justify-content: center;
+        padding: 18px;
+        overscroll-behavior: contain;
+      }
+      .wheel-welcome-overlay.open { display: flex; }
+      .wheel-welcome-card {
+        position: relative;
+        width: min(92vw, 400px);
+        max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: var(--surface); color: var(--ink);
+        border-radius: 26px;
+        box-shadow: 0 24px 60px rgba(0,0,0,.45);
+        padding: 24px 20px calc(22px + env(safe-area-inset-bottom, 0px));
+        text-align: center;
+        animation: wheel-welcome-in .28s ease-out;
+      }
+      @keyframes wheel-welcome-in {
+        from { opacity: 0; transform: translateY(10px) scale(.96); }
+        to { opacity: 1; transform: none; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .wheel-welcome-card { animation: none; }
+      }
+      .wheel-welcome-close {
+        position: absolute; top: 12px; inset-inline-end: 12px; z-index: 4;
+      }
+      .wheel-welcome-card h2 {
+        margin: 0; padding-inline: 46px;
+        font-size: 1.55rem; font-weight: 900;
+      }
+      .wheel-welcome-wrap { width: min(72vw, 290px); margin-top: 14px; }
+      .wheel-welcome-wrap .wheel-label { width: 72px; font-size: .68rem; }
+      .wheel-welcome-sub {
+        color: var(--ink-soft); font-weight: 800;
+        font-size: 1.02rem; margin: 14px 0 0;
+      }
+      .wheel-welcome-btn { margin-top: 16px; }
+
       /* Prize box inside the cart drawer + discount row */
       .wheel-prize-box {
         margin: 0 20px;
@@ -1489,6 +1535,20 @@
         <p class="wheel-next" id="wheelNext" hidden></p>
         <p class="wheel-error" id="wheelError" role="alert" hidden></p>
         <button type="button" class="wheel-spin-btn" id="wheelSpinBtn">لف العجلة</button>
+      </div>
+    </div>
+
+    <div class="wheel-welcome-overlay" id="wheelWelcomeOverlay" role="dialog" aria-modal="true" aria-labelledby="wheelWelcomeTitle">
+      <div class="wheel-welcome-card">
+        <button type="button" class="cart-close wheel-welcome-close" id="wheelWelcomeClose" aria-label="إغلاق رسالة عجلة الحظ">×</button>
+        <h2 id="wheelWelcomeTitle">عجلة الحظ</h2>
+        <div class="wheel-wrap wheel-welcome-wrap" aria-hidden="true">
+          <div class="wheel-pointer"></div>
+          <div class="wheel-disc" id="wheelWelcomeDisc"></div>
+          <div class="wheel-hub">البيت<br />بيتك</div>
+        </div>
+        <p class="wheel-welcome-sub">لف واكسب جايزة مع طلبك</p>
+        <button type="button" class="wheel-spin-btn wheel-welcome-btn" id="wheelWelcomeSpin">لف الآن</button>
       </div>
     </div>
 
@@ -3416,11 +3476,12 @@
       // Equal visual segments for all 7 prizes (the 0% free-order
       // teaser included) — the server draw is weighted by the
       // owner's odds, and the disc is animated to the won segment.
-      (function buildWheelDisc() {
+      // The welcome popup reuses the same disc, static.
+      function buildWheelDisc(disc) {
         var stops = WHEEL_PRIZES.map(function (p, i) {
           return p.color + " " + (i * WHEEL_SEG) + "deg " + ((i + 1) * WHEEL_SEG) + "deg";
         }).join(", ");
-        wheelDisc.style.background = "conic-gradient(from 0deg, " + stops + ")";
+        disc.style.background = "conic-gradient(from 0deg, " + stops + ")";
         WHEEL_PRIZES.forEach(function (p, i) {
           var angle = (i * WHEEL_SEG + WHEEL_SEG / 2) * Math.PI / 180;
           var label = document.createElement("span");
@@ -3429,19 +3490,87 @@
           label.style.color = p.ink;
           label.style.left = (50 + 33 * Math.sin(angle)) + "%";
           label.style.top = (50 - 33 * Math.cos(angle)) + "%";
-          wheelDisc.appendChild(label);
+          disc.appendChild(label);
         });
-      })();
+      }
+      buildWheelDisc(wheelDisc);
+      buildWheelDisc(document.getElementById("wheelWelcomeDisc"));
       function wheelIsOn(now) {
         return wheelServerEnabled && (!wheelServerEndsAtMs || (now || Date.now()) < wheelServerEndsAtMs);
       }
       function updateWheelEntry() {
         wheelBtn.hidden = !wheelIsOn();
       }
+      // Welcome popup: once shortly after load, while the
+      // campaign is on. Closing it (×, backdrop, Escape, or
+      // «لف الآن») is remembered per campaign — the stored
+      // value is the campaign's endsAt, so a future campaign
+      // with a different endsAt shows it again. It never shows
+      // to a customer who already spun within the last
+      // 24 hours, and never over another open sheet (so the
+      // owner enabling the wheel from the dashboard does not
+      // get it).
+      var wheelWelcomeOverlay = document.getElementById("wheelWelcomeOverlay");
+      var WHEEL_WELCOME_KEY = "abb-wheel-welcome-dismissed";
+      var wheelWelcomeShown = false;
+      function wheelWelcomeCampaign() {
+        return String(wheelServerEndsAtMs || "on");
+      }
+      function wheelWelcomeDismissed() {
+        try { return localStorage.getItem(WHEEL_WELCOME_KEY) === wheelWelcomeCampaign(); }
+        catch (err) { return false; }
+      }
+      function wheelSpunRecently() {
+        var state = loadWheelState();
+        if (!state) return false;
+        var now = Date.now();
+        return (state.nextSpinAtMs && state.nextSpinAtMs > now) ||
+          (state.lastSpinAt && now - state.lastSpinAt < WHEEL_DAY_MS);
+      }
+      function anotherSheetOpen() {
+        return cartOverlay.classList.contains("open") ||
+          ordersOverlay.classList.contains("open") ||
+          weightOverlay.classList.contains("open") ||
+          optionsOverlay.classList.contains("open") ||
+          dashOverlay.classList.contains("open") ||
+          wheelOverlay.classList.contains("open");
+      }
+      function closeWheelWelcome() {
+        if (!wheelWelcomeOverlay.classList.contains("open")) return;
+        wheelWelcomeOverlay.classList.remove("open");
+        if (!anotherSheetOpen()) document.body.style.overflow = "";
+      }
+      function dismissWheelWelcome() {
+        try { localStorage.setItem(WHEEL_WELCOME_KEY, wheelWelcomeCampaign()); }
+        catch (err) { /* storage unavailable */ }
+        closeWheelWelcome();
+      }
+      function maybeShowWheelWelcome() {
+        if (wheelWelcomeShown || !wheelIsOn()) return;
+        if (wheelWelcomeDismissed() || wheelSpunRecently() || anotherSheetOpen()) return;
+        wheelWelcomeShown = true;
+        setTimeout(function () {
+          if (!wheelIsOn() || wheelWelcomeDismissed() || wheelSpunRecently() || anotherSheetOpen()) return;
+          wheelWelcomeOverlay.classList.add("open");
+          document.body.style.overflow = "hidden";
+        }, 600);
+      }
+      document.getElementById("wheelWelcomeClose").addEventListener("click", dismissWheelWelcome);
+      wheelWelcomeOverlay.addEventListener("click", function (e) {
+        if (e.target === wheelWelcomeOverlay) dismissWheelWelcome();
+      });
+      document.getElementById("wheelWelcomeSpin").addEventListener("click", function () {
+        dismissWheelWelcome();
+        openWheel();
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && wheelWelcomeOverlay.classList.contains("open")) dismissWheelWelcome();
+      });
       function applyWheelServerStatus(enabled, endsAt) {
         wheelServerEnabled = !!enabled;
         wheelServerEndsAtMs = wheelTimeMs(endsAt);
         updateWheelEntry();
+        maybeShowWheelWelcome();
       }
       function fetchWheelStatus() {
         return fetch("/api/wheel", { method: "GET" }).then(function (res) {
