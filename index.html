@@ -1044,6 +1044,12 @@
       .wheel-spin-btn:active { transform: scale(.98); }
       .wheel-spin-btn:disabled { background: var(--line); color: var(--ink-soft); box-shadow: none; cursor: not-allowed; }
       .wheel-spin-btn:disabled:active { transform: none; }
+      /* «اطلب الآن»: shown under the result once a spin has
+         landed (win or حظ أوفر) and in the already-spun locked
+         state — closes the wheel and drops the customer on
+         the menu. Same prominent orange as the spin button. */
+      .wheel-menu-btn { margin-top: 14px; }
+      .wheel-menu-btn[hidden] { display: none; }
       .wheel-choice { margin-top: 14px; text-align: start; }
       .wheel-choice[hidden] { display: none; }
       .wheel-error {
@@ -1242,7 +1248,7 @@
       </div>
     </header>
 
-    <div class="toolbar">
+    <div class="toolbar" id="menuToolbar">
       <div class="toolbar-inner">
         <nav class="cats" id="catNav" aria-label="أقسام المنيو"></nav>
         <div class="search">
@@ -1539,6 +1545,7 @@
           </div>
         </div>
         <p class="wheel-next" id="wheelNext" hidden></p>
+        <button type="button" class="wheel-spin-btn wheel-menu-btn" id="wheelMenuBtn" hidden>اطلب الآن</button>
         <p class="wheel-error" id="wheelError" role="alert" hidden></p>
         <button type="button" class="wheel-spin-btn" id="wheelSpinBtn">لف العجلة</button>
       </div>
@@ -3494,6 +3501,7 @@
       var wheelResult = document.getElementById("wheelResult");
       var wheelNext = document.getElementById("wheelNext");
       var wheelSpinBtn = document.getElementById("wheelSpinBtn");
+      var wheelMenuBtn = document.getElementById("wheelMenuBtn");
       var wheelErrorEl = document.getElementById("wheelError");
       var wheelRotation = 0;
       var wheelSpinning = false;
@@ -3735,6 +3743,7 @@
         if (!state) {
           wheelResult.hidden = true;
           wheelNext.hidden = true;
+          wheelMenuBtn.hidden = true;
           choiceBox.hidden = true;
           resetWheelDisc();
           // While the open-time server check runs, the button
@@ -3755,6 +3764,7 @@
           wheelResult.textContent = wheelCountdownText(now);
           wheelResult.hidden = false;
           wheelNext.hidden = true;
+          wheelMenuBtn.hidden = false;
           choiceBox.hidden = true;
           resetWheelDisc();
           wheelSpinBtn.disabled = true;
@@ -3772,6 +3782,7 @@
             wheelResult.hidden = true;
           }
           wheelNext.hidden = true;
+          wheelMenuBtn.hidden = true;
           choiceBox.hidden = true;
           resetWheelDisc();
           wheelSpinBtn.disabled = wheelChecking;
@@ -3802,6 +3813,10 @@
             (prize.id === "sandwich" && !state.sandwichChoice ? " اختار الساندوتش من تحت." : "");
         }
         wheelResult.hidden = false;
+        // A result is on screen (just spun, win or حظ أوفر, or
+        // the already-spun locked state): offer the way into
+        // the menu right under the prize/countdown text.
+        wheelMenuBtn.hidden = false;
         choiceBox.hidden = !(prize.id === "sandwich" && active);
         syncSandwichChoicePills(state.sandwichChoice || "");
         var countdown = wheelAlreadyNextMs > now
@@ -3864,6 +3879,18 @@
       }
       wheelBtn.addEventListener("click", openWheel);
       document.getElementById("wheelClose").addEventListener("click", closeWheel);
+      // «اطلب الآن» under a spin result / in the locked state:
+      // close the wheel and land on the menu — category tabs
+      // at the top of the screen, grid right below them.
+      wheelMenuBtn.addEventListener("click", function () {
+        if (wheelSpinning) return;
+        closeWheel();
+        var menu = document.getElementById("menuToolbar");
+        if (!menu) return;
+        requestAnimationFrame(function () {
+          menu.scrollIntoView({ block: "start", behavior: wheelReducedMotion() ? "auto" : "smooth" });
+        });
+      });
       wheelOverlay.addEventListener("click", function (e) { if (e.target === wheelOverlay) closeWheel(); });
       document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeWheel(); });
       function wheelReducedMotion() {
@@ -3957,6 +3984,7 @@
         wheelSpinBtn.textContent = "بتلف…";
         wheelResult.hidden = true;
         wheelNext.hidden = true;
+        wheelMenuBtn.hidden = true;
         // Spin right away, before the server replies, so the
         // tap always visibly does something.
         startWheelWaitSpin();
@@ -4043,6 +4071,7 @@
           wheelSpinBtn.textContent = "بتلف…";
           wheelResult.hidden = true;
           wheelNext.hidden = true;
+          wheelMenuBtn.hidden = true;
           document.getElementById("wheelSandwichChoice").hidden = true;
           animateWheelTo(prize, function () {
             wheelSpinning = false;
