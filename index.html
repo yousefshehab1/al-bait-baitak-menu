@@ -1000,6 +1000,8 @@
         box-shadow: 0 14px 34px rgba(0,0,0,.35), inset 0 0 0 3px rgba(255,247,232,.65);
         transition: transform 4.6s cubic-bezier(.12,.8,.08,1);
         will-change: transform;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
       }
       .wheel-label {
         position: absolute; z-index: 2;
@@ -1023,6 +1025,10 @@
       .wheel-result {
         margin: 14px auto 0; max-width: 26em;
         font-weight: 900; font-size: 1.08rem; line-height: 1.55;
+        background: var(--surface-2);
+        border: 2px solid var(--gold);
+        border-radius: 14px;
+        padding: 10px 14px;
       }
       .wheel-result[hidden] { display: none; }
       .wheel-next { color: var(--ink-soft); font-weight: 700; font-size: .92rem; margin: 6px 0 0; }
@@ -2093,6 +2099,12 @@
               var resultEl = document.getElementById("wheelResult");
               if (resultEl) { resultEl.textContent = text; resultEl.hidden = !text; }
               nextEl.hidden = true;
+            } else if (state && state.nextSpinAtMs > now && !canSpinWheel(state, now)) {
+              // Locked after a recorded spin: the next line
+              // counts down to the next spin itself, so the
+              // modal never looks like a dead button.
+              nextEl.textContent = "اللفة الجاية بعد " + formatRemaining(state.nextSpinAtMs - now) + ".";
+              nextEl.hidden = false;
             } else {
               nextEl.textContent = text;
               nextEl.hidden = !text;
@@ -3609,7 +3621,7 @@
       // with no prize). Within 24 hours of spunAt the button
       // stays locked with the next-spin countdown and no
       // server call is made.
-      function renderWheelState(already) {
+      function renderWheelState(already, justSpun) {
         var state = loadWheelState();
         var choiceBox = document.getElementById("wheelSandwichChoice");
         var now = Date.now();
@@ -3654,7 +3666,10 @@
           wheelSpinBtn.textContent = "لف العجلة";
           return;
         }
-        var prefix = already ? "انت لفّيت قبل كده. " : "";
+        // Locked (spun within the last 24 hours) always says
+        // so up front — except right after the spin that just
+        // landed, where the prize itself is the news.
+        var prefix = (!canSpin && !justSpun) ? "لفيت قبل كده. " : "";
         if (prize.id === "luck") {
           wheelResult.textContent = prefix + "حظ أوفر المرة اللي جاية!";
         } else if (state.used) {
@@ -3672,13 +3687,18 @@
         syncSandwichChoicePills(state.sandwichChoice || "");
         var countdown = wheelAlreadyNextMs > now
           ? "لفيت قبل كده، اللفة الجاية بعد " + formatRemaining(wheelAlreadyNextMs - now) + "."
-          : wheelCountdownText(now);
+          : (!canSpin && state.nextSpinAtMs > now
+            ? "اللفة الجاية بعد " + formatRemaining(state.nextSpinAtMs - now) + "." +
+              (active ? " وجايزتك تنتهي في نفس الوقت." : "")
+            : wheelCountdownText(now));
         wheelNext.textContent = countdown;
         wheelNext.hidden = !countdown;
         ensureWheelCountdown();
         wheelSpinBtn.disabled = !canSpin || wheelAlreadyNextMs > now;
         wheelSpinBtn.textContent = wheelSpinBtn.disabled ? "لفّيت النهاردة" : "لف العجلة";
-        parkWheelDisc(prize);
+        // Right after landing the disc already sits on the won
+        // segment; parking it again would snap it to center.
+        if (!justSpun) parkWheelDisc(prize);
       }
       function openWheel() {
         updateWheelEntry();
@@ -3699,52 +3719,120 @@
       document.getElementById("wheelClose").addEventListener("click", closeWheel);
       wheelOverlay.addEventListener("click", function (e) { if (e.target === wheelOverlay) closeWheel(); });
       document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeWheel(); });
+      function wheelReducedMotion() {
+        return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      }
+      // The disc starts spinning the moment the customer taps,
+      // while the server draws the prize — the draw can take a
+      // few seconds, and a still disc reads as «العجلة مبتلفش».
+      // It turns at a steady speed until the reply lands, then
+      // animateWheelTo eases it onto the won segment; on an
+      // already/error reply it simply stops where it is and
+      // the message below the disc explains.
+      var wheelWaitRaf = null;
+      var wheelWaitLast = 0;
+      function stopWheelWaitSpin() {
+        if (wheelWaitRaf) cancelAnimationFrame(wheelWaitRaf);
+        wheelWaitRaf = null;
+        wheelDisc.style.transition = "";
+      }
+      function startWheelWaitSpin() {
+        stopWheelWaitSpin();
+        wheelDisc.style.transition = "none";
+        if (wheelReducedMotion()) return;
+        wheelWaitLast = performance.now();
+        var step = function (t) {
+          var dt = Math.min(50, t - wheelWaitLast);
+          wheelWaitLast = t;
+          wheelRotation = (wheelRotation + dt * 0.54) % 360; // 540°/s
+          wheelDisc.style.transform = "rotate(" + wheelRotation + "deg)";
+          wheelWaitRaf = requestAnimationFrame(step);
+        };
+        wheelWaitRaf = requestAnimationFrame(step);
+      }
       function animateWheelTo(prize, done) {
+        stopWheelWaitSpin();
         var idx = WHEEL_PRIZES.indexOf(prize);
         var center = idx * WHEEL_SEG + WHEEL_SEG / 2;
         var jitter = (Math.random() - 0.5) * (WHEEL_SEG - 14);
         var finalMod = ((360 - center + jitter) % 360 + 360) % 360;
-        var base = wheelRotation - (wheelRotation % 360) + 5 * 360 + finalMod;
-        if (base <= wheelRotation + 4 * 360) base += 360;
-        var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        wheelDisc.style.transitionDuration = reduced ? "0.3s" : "";
-        wheelRotation = base;
-        wheelDisc.style.transform = "rotate(" + base + "deg)";
-        setTimeout(function () {
-          wheelDisc.style.transitionDuration = "";
-          done();
-        }, reduced ? 400 : 4750);
+        var start = ((wheelRotation % 360) + 360) % 360;
+        // Land exactly on finalMod (mod 360) after 4+ turns,
+        // wherever the wait-spin had reached.
+        var target = start + 4 * 360 + (((finalMod - start) % 360) + 360) % 360;
+        var dur = wheelReducedMotion() ? 300 : 4200;
+        wheelDisc.style.transition = "none";
+        var t0 = performance.now();
+        var frame = function (t) {
+          var p = Math.min(1, (t - t0) / dur);
+          var e = 1 - Math.pow(1 - p, 4); // easeOutQuart
+          wheelRotation = start + (target - start) * e;
+          wheelDisc.style.transform = "rotate(" + wheelRotation + "deg)";
+          if (p < 1) {
+            requestAnimationFrame(frame);
+          } else {
+            wheelRotation = target % 360;
+            wheelDisc.style.transform = "rotate(" + wheelRotation + "deg)";
+            wheelDisc.style.transition = "";
+            done();
+          }
+        };
+        requestAnimationFrame(frame);
       }
-      wheelSpinBtn.addEventListener("click", function () {
+      // Bring the result/error line into view inside the sheet
+      // so a lock or error message is never below the fold.
+      function showWheelMessage() {
+        var el = !wheelResult.hidden ? wheelResult : wheelErrorEl;
+        if (el && !el.hidden && el.scrollIntoView) {
+          el.scrollIntoView({ block: "nearest", behavior: wheelReducedMotion() ? "auto" : "smooth" });
+        }
+      }
+      function spinWheel() {
         if (wheelSpinning) return;
         if (!wheelIsOn()) {
           applyWheelServerStatus(false, null);
           wheelError("العجلة مقفولة دلوقتي.");
+          showWheelMessage();
           return;
         }
         // Local lock: spun less than 24 hours ago (or the
         // server already refused this network) — show the
-        // recorded state, no server call.
+        // recorded state with its countdown, no server call.
         var lockedState = loadWheelState();
         if (lockedState && !canSpinWheel(lockedState)) {
           renderWheelState(true);
+          showWheelMessage();
           return;
         }
         wheelError("");
         wheelSpinning = true;
         wheelSpinBtn.disabled = true;
-        wheelSpinBtn.textContent = "جاري اللف…";
+        wheelSpinBtn.textContent = "بتلف…";
+        wheelResult.hidden = true;
+        wheelNext.hidden = true;
+        // Spin right away, before the server replies, so the
+        // tap always visibly does something.
+        startWheelWaitSpin();
+        var spinTimedOut = false;
+        var spinAbort = (typeof AbortController !== "undefined") ? new AbortController() : null;
+        var spinTimer = spinAbort ? setTimeout(function () {
+          spinTimedOut = true;
+          spinAbort.abort();
+        }, 30000) : null;
         fetch("/api/wheel", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "spin" })
+          body: JSON.stringify({ action: "spin" }),
+          signal: spinAbort ? spinAbort.signal : undefined
         }).then(function (res) {
+          if (spinTimer) clearTimeout(spinTimer);
           return res.json().catch(function () { return null; }).then(function (data) {
             return { status: res.status, data: data };
           });
         }).then(function (r) {
           var data = r.data;
           if (!data || !data.ok) {
+            stopWheelWaitSpin();
             wheelSpinning = false;
             if (data && data.error === "wheel off") {
               applyWheelServerStatus(false, null);
@@ -3756,18 +3844,23 @@
               wheelSpinBtn.textContent = "لف العجلة";
               wheelError("تعذر الاتصال — جرّب تاني.");
             }
+            showWheelMessage();
             return;
           }
           if (data.already) {
             // This network already spun within 24 hours (e.g.
-            // browser data was cleared): no new draw, no disc
-            // animation, and never overwrite a saved prize.
+            // browser data was cleared): no new draw, and
+            // never overwrite a saved prize. The disc stops
+            // and the modal says «لفيت قبل كده» with the
+            // countdown to the next spin.
+            stopWheelWaitSpin();
             wheelSpinning = false;
             var alreadyNextMs = wheelTimeMs(data.nextSpinAt);
             if (!alreadyNextMs) {
               wheelSpinBtn.disabled = false;
               wheelSpinBtn.textContent = "لف العجلة";
               wheelError("تعذر الاتصال — جرّب تاني.");
+              showWheelMessage();
               return;
             }
             var savedState = loadWheelState();
@@ -3796,16 +3889,19 @@
               });
             }
             wheelError("");
-            renderWheelState();
+            renderWheelState(true);
             ensureWheelCountdown();
+            showWheelMessage();
             return;
           }
           var prize = wheelPrizeById(data.prize);
           if (!prize) {
+            stopWheelWaitSpin();
             wheelSpinning = false;
             wheelSpinBtn.disabled = false;
             wheelSpinBtn.textContent = "لف العجلة";
             wheelError("تعذر الاتصال — جرّب تاني.");
+            showWheelMessage();
             return;
           }
           var spunMs = wheelTimeMs(data.spunAt) || Date.now();
@@ -3827,14 +3923,36 @@
           document.getElementById("wheelSandwichChoice").hidden = true;
           animateWheelTo(prize, function () {
             wheelSpinning = false;
-            renderWheelState();
+            renderWheelState(false, true);
             renderCart();
+            showWheelMessage();
           });
         }).catch(function () {
+          if (spinTimer) clearTimeout(spinTimer);
+          stopWheelWaitSpin();
           wheelSpinning = false;
           wheelSpinBtn.disabled = false;
           wheelSpinBtn.textContent = "لف العجلة";
-          wheelError("تعذر الاتصال — جرّب تاني.");
+          wheelError(spinTimedOut ? "النت بطيء — جرّب تاني." : "تعذر الاتصال — جرّب تاني.");
+          showWheelMessage();
+        });
+      }
+      wheelSpinBtn.addEventListener("click", spinWheel);
+      // Tapping the disc itself (or its hub) spins too — that
+      // is where a customer's thumb naturally lands.
+      wheelDisc.addEventListener("click", spinWheel);
+      var wheelHub = wheelOverlay.querySelector(".wheel-hub");
+      if (wheelHub) {
+        wheelHub.style.cursor = "pointer";
+        wheelHub.addEventListener("click", spinWheel);
+      }
+      // Same on the welcome popup: tapping its wheel opens
+      // the spin modal, like «لف الآن».
+      wheelWelcomeOverlay.querySelectorAll(".wheel-disc, .wheel-hub").forEach(function (el) {
+        el.style.cursor = "pointer";
+        el.addEventListener("click", function () {
+          dismissWheelWelcome();
+          openWheel();
         });
       });
       // Sandwich choice, from the wheel modal or the cart prize box
@@ -3846,7 +3964,7 @@
         state.sandwichChoice = b.getAttribute("data-sandwich-choice");
         saveWheelState(state);
         syncSandwichChoicePills(state.sandwichChoice);
-        if (wheelOverlay.classList.contains("open")) renderWheelState();
+        if (wheelOverlay.classList.contains("open")) renderWheelState(false, true);
         renderCart();
       });
       fetchWheelStatus();
