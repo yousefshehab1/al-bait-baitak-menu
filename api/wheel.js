@@ -37,15 +37,13 @@ module.exports = async (req, res) => {
     }
     const b = (req.body && typeof req.body === 'object') ? req.body : {};
     if (b.action === 'spin') {
-      // One spin per 24h per network address, enforced server-side so
-      // clearing browser data does not grant another spin. The browser
-      // lock stays as a first line; the IP check is the real guard.
-      const fwd = req.headers['x-forwarded-for'];
-      const ip = (Array.isArray(fwd) ? fwd[0] : String(fwd || ''))
-        .split(',')[0].trim() || req.headers['x-real-ip'] || '';
+      // One spin per 24h per browser (client lock). No network-address
+      // block: phones sharing one Wi-Fi must each get their own spin
+      // (owner decision 2026-12-17). ip stays empty so the script's
+      // per-network dedupe never triggers.
       const data = await callScript({
         action: 'wheelSpin',
-        ip: String(ip).slice(0, 64),
+        ip: '',
         ua: String(req.headers['user-agent'] || '').slice(0, 200)
       });
       return res.status(200).json(data);
