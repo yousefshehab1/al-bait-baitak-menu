@@ -1555,7 +1555,7 @@
           <h2>عجلة الحظ</h2>
           <button type="button" class="cart-close" id="wheelClose" aria-label="إغلاق عجلة الحظ">×</button>
         </div>
-        <p class="wheel-sub">لف العجلة مرة واحدة كل يوم، وتقدر تلف تاني بعد ١٢ بالليل. والجايزة هتفضل معاك ٢٤ ساعة من ساعة ما كسبتها وتتطبق تلقائيًا على طلبك. الجايزة بتتحقق لما طلبك يوصل ١٠٠ جنيه أو أكتر. الساندوتش الهدية بيتحقق لما تطلب ٤ ساندوتشات أو أكتر.</p>
+        <p class="wheel-sub">لف العجلة مرة واحدة كل يوم، وتقدر تلف تاني بعد ١٢ بالليل. والجايزة هتفضل معاك ٢٤ ساعة من ساعة ما كسبتها وتتطبق تلقائيًا على طلبك. الجوايز بتتحقق لما طلبك يوصل ١٠٠ جنيه أو أكتر، والساندوتش الهدية بيتحقق لو طلبك ١٠٠ جنيه أو أكتر أو فيه ٤ ساندوتشات أو أكتر — واحدة من الاتنين تكفي.</p>
         <div class="wheel-wrap">
           <div class="wheel-pointer" aria-hidden="true"></div>
           <div class="wheel-disc" id="wheelDisc"></div>
@@ -1946,17 +1946,25 @@
         var guess = targetWall - cairoOffsetMs(ms);
         return targetWall - cairoOffsetMs(guess);
       }
-      // Every prize only applies when the items subtotal
-      // reaches 100 EGP or more (100 exactly counts, before
-      // the prize discount and before the delivery fee);
-      // below 100 it stays valid, unconsumed, until its
-      // 24 hours run out. The free-sandwich prize has one
-      // more condition on top: 4 or more sandwiches (total
-      // quantity from the «الساندوتشات» category).
+      // Every prize applies when the items subtotal reaches
+      // 100 EGP or more (100 exactly counts, before the prize
+      // discount and before the delivery fee). The free
+      // sandwich has a second, alternative way in: 4 or more
+      // sandwiches (total quantity from the «الساندوتشات»
+      // category) also applies it, even below 100 EGP — either
+      // condition alone suffices, both together are not
+      // required. While neither condition is met the prize
+      // stays valid, unconsumed, until its 24 hours run out.
       var WHEEL_MIN_SUBTOTAL = 100;
       var WHEEL_MIN_NOTE = "الجايزة بتتحقق لما طلبك يوصل ١٠٠ جنيه أو أكتر";
       var WHEEL_SANDWICH_MIN = 4;
-      var WHEEL_SANDWICH_NOTE = "الساندوتش الهدية بيتحقق لما تطلب ٤ ساندوتشات أو أكتر";
+      var WHEEL_SANDWICH_NOTE = "الساندوتش الهدية بيتحقق لو طلبك ١٠٠ جنيه أو أكتر أو فيه ٤ ساندوتشات أو أكتر — واحدة من الاتنين تكفي";
+      // The condition sentence for a prize: the sandwich prize
+      // names both alternative paths, every other prize only
+      // the 100 EGP minimum.
+      function wheelConditionNote(prizeId) {
+        return prizeId === "sandwich" ? WHEEL_SANDWICH_NOTE : WHEEL_MIN_NOTE;
+      }
       // Prize keys match the server contract exactly. The 0%-odds
       // free-order prize is drawn on the wheel for excitement;
       // the server never returns it as a won prize.
@@ -2065,36 +2073,39 @@
       // order type itself — "takeaway" / "dinein" — outside it,
       // where there is no fee to zero) and how many sandwiches
       // the cart holds, what the prize does to the bill. No
-      // prize does anything at all until the subtotal reaches
-      // WHEEL_MIN_SUBTOTAL: below 100 effect.minPending
-      // is set and the bill is untouched (no free line, no
-      // discount, no zeroed fee). Free delivery zeroes a real
-      // village fee; for قرية أخرى the fee is agreed by phone,
-      // so nothing is zeroed here and the prize is only noted
-      // in the message. The free sandwich adds its 0-EGP line
-      // only once the cart also holds WHEEL_SANDWICH_MIN or
-      // more sandwiches; below that effect.sandwichPending is
-      // set and nothing is added.
+      // prize does anything at all until its condition is met:
+      // the subtotal reaching WHEEL_MIN_SUBTOTAL for every
+      // prize, or — for the free sandwich only — the cart
+      // holding WHEEL_SANDWICH_MIN or more sandwiches; either
+      // one alone applies the sandwich. While the condition
+      // is unmet effect.minPending (and, for the sandwich,
+      // effect.sandwichPending too) is set and the bill is
+      // untouched (no free line, no discount, no zeroed fee).
+      // Free delivery zeroes a real village fee; for قرية أخرى
+      // the fee is agreed by phone, so nothing is zeroed here
+      // and the prize is only noted in the message.
       function wheelEffectCalc(prizeId, sandwichChoice, subtotal, feeRaw, village, sandwichQty) {
         var effect = { discount: 0, fee: feeRaw, freeLine: "", freeDelivery: false, sandwichPending: false, minPending: false };
         var key = WHEEL_LEGACY_IDS[prizeId] || prizeId;
-        if (key === "sandwich" && (sandwichQty || 0) < WHEEL_SANDWICH_MIN) {
-          effect.sandwichPending = true;
+        var meetsMin = (subtotal || 0) >= WHEEL_MIN_SUBTOTAL;
+        var meetsSandwich = (sandwichQty || 0) >= WHEEL_SANDWICH_MIN;
+        if (key === "sandwich") {
+          if (meetsMin || meetsSandwich) {
+            effect.freeLine = sandwichChoice
+              ? "ساندوتش " + sandwichChoice + " (هدية عجلة الحظ)"
+              : "ساندوتش هدية من اختيار العميل (هدية عجلة الحظ)";
+          } else {
+            effect.minPending = true;
+            effect.sandwichPending = true;
+          }
+          return effect;
         }
-        if (!((subtotal || 0) >= WHEEL_MIN_SUBTOTAL)) {
+        if (!meetsMin) {
           effect.minPending = true;
           return effect;
         }
         if (key === "fries") {
           effect.freeLine = "باكت بطاطس هدية";
-        } else if (key === "sandwich") {
-          if ((sandwichQty || 0) >= WHEEL_SANDWICH_MIN) {
-            effect.freeLine = sandwichChoice
-              ? "ساندوتش " + sandwichChoice + " (هدية عجلة الحظ)"
-              : "ساندوتش هدية من اختيار العميل (هدية عجلة الحظ)";
-          } else {
-            effect.sandwichPending = true;
-          }
         } else if (key === "delivery") {
           if (village !== "other" && village !== "takeaway" && village !== "dinein" && feeRaw > 0) {
             effect.fee = 0;
@@ -2301,26 +2312,34 @@
         return qty;
       }
       // Whether the active prize actually applies to the order
-      // being built right now. No prize applies until the
-      // items subtotal reaches WHEEL_MIN_SUBTOTAL (100 EGP,
-      // before any prize discount or delivery fee), and the
-      // free sandwich also needs WHEEL_SANDWICH_MIN or more
-      // sandwiches in the cart. While a condition is unmet
-      // the prize is not added to the order, not claimed in
-      // the WhatsApp message, its code is not sent, and it
-      // is not consumed — it stays valid until it expires.
+      // being built right now. A prize applies once the items
+      // subtotal reaches WHEEL_MIN_SUBTOTAL (100 EGP, before
+      // any prize discount or delivery fee); the free sandwich
+      // also applies on WHEEL_SANDWICH_MIN or more sandwiches
+      // in the cart alone — either condition suffices. While
+      // no condition is met the prize is not added to the
+      // order, not claimed in the WhatsApp message, its code
+      // is not sent, and it is not consumed — it stays valid
+      // until it expires.
       function wheelPrizeApplies(active, subtotal) {
         if (!active) return false;
         var total = typeof subtotal === "number" ? subtotal : cartTotals().total;
-        if (!(total >= WHEEL_MIN_SUBTOTAL)) return false;
-        if (active.prize.id === "sandwich" && sandwichQtyInCart() < WHEEL_SANDWICH_MIN) return false;
-        return true;
+        if (active.prize.id === "sandwich") {
+          return total >= WHEEL_MIN_SUBTOTAL || sandwichQtyInCart() >= WHEEL_SANDWICH_MIN;
+        }
+        return total >= WHEEL_MIN_SUBTOTAL;
       }
-      // "لسه محتاج … كمان" for the sandwiches still missing.
-      function sandwichNeededText(needed) {
-        if (needed === 1) return "لسه محتاج ساندوتش واحد كمان عشان يتحقق";
-        if (needed === 2) return "لسه محتاج ساندوتشين كمان عشان يتحقق";
-        return "لسه محتاج " + arNum(needed) + " ساندوتشات كمان عشان يتحقق";
+      // "لسه محتاج … كمان" for the free sandwich while neither
+      // condition is met: both shortfalls, as alternatives —
+      // reaching 100 EGP or reaching 4 sandwiches, either one
+      // alone applies the prize.
+      function wheelSandwichNeededText(subtotal, sandwichQty) {
+        var moneyNeeded = Math.ceil(WHEEL_MIN_SUBTOTAL - (subtotal || 0));
+        var sandwichNeeded = WHEEL_SANDWICH_MIN - (sandwichQty || 0);
+        var sandwichPhrase = sandwichNeeded === 1 ? "ساندوتش واحد"
+          : (sandwichNeeded === 2 ? "ساندوتشين" : arNum(sandwichNeeded) + " ساندوتشات");
+        return "لسه محتاج تزود طلبك " + arNum(moneyNeeded) + " جنيه كمان عشان يوصل ١٠٠ جنيه، أو تزود " +
+          sandwichPhrase + " عشان يبقوا ٤ ساندوتشات — واحدة من الاتنين تكفي وتتحقق الجايزة";
       }
       // How much more the items subtotal needs to reach 100
       // (100 exactly counts, so the shortfall is 100 - subtotal).
@@ -2697,22 +2716,23 @@
         }
         // Active prize box: what was won and what it does to this
         // order, plus the sandwich choice when that is the prize.
-        // The ١٠٠ جنيه note always shows; while a condition is
-        // unmet (subtotal below 100, or fewer than 4
-        // sandwiches for the sandwich prize) the box names what
-        // is still missing instead of claiming the prize, and
-        // the prize stays valid until its 24 hours run out.
+        // The prize's condition note always shows; while it is
+        // unmet (subtotal below 100 — and, for the sandwich
+        // prize, also fewer than 4 sandwiches, since either
+        // condition alone would apply it) the box names what is
+        // still missing instead of claiming the prize, and the
+        // prize stays valid until its 24 hours run out.
         var prizeBox = document.getElementById("wheelPrizeBox");
         if (wheelActive) {
           prizeBox.hidden = false;
           document.getElementById("wheelPrizeTitle").textContent = "جايزة عجلة الحظ: " + wheelPrizeText(wheelActive);
           var effectText = "";
           if (!wheelApplied) {
-            var pendingNotes = [WHEEL_MIN_NOTE + "."];
-            if (wheelFx.minPending) pendingNotes.push(wheelMinNeededText(t.total) + ".");
-            if (wheelActive.prize.id === "sandwich" && wheelFx.sandwichPending) {
-              pendingNotes.push(WHEEL_SANDWICH_NOTE + ". " +
-                sandwichNeededText(WHEEL_SANDWICH_MIN - sandwichQtyInCart()) + ".");
+            var pendingNotes = [wheelConditionNote(wheelActive.prize.id) + "."];
+            if (wheelActive.prize.id === "sandwich") {
+              pendingNotes.push(wheelSandwichNeededText(t.total, sandwichQtyInCart()) + ".");
+            } else if (wheelFx.minPending) {
+              pendingNotes.push(wheelMinNeededText(t.total) + ".");
             }
             pendingNotes.push("والجايزة هتفضل معاك لحد ما مدتها تخلص.");
             effectText = pendingNotes.join(" ");
@@ -2722,7 +2742,7 @@
             effectText = (wheelActive.sandwichChoice
               ? "ساندوتش " + wheelActive.sandwichChoice + " هدية هيتضاف مع طلبك ببلاش. "
               : "اختار الساندوتش الهدية من تحت وهيتضاف مع طلبك ببلاش. ") +
-              WHEEL_MIN_NOTE + ". " + WHEEL_SANDWICH_NOTE + ".";
+              WHEEL_SANDWICH_NOTE + ".";
           }
           else if (wheelActive.prize.id === "delivery") effectText = (orderType !== "delivery"
             ? "التوصيل مجاني — وانت مختار " + orderTypeLabel(orderType) + ". "
@@ -2895,11 +2915,12 @@
         if (cartTotals().count === 0) { e.preventDefault(); return; }
         // A won free sandwich must be chosen (كفتة / كبدة /
         // حواوشي) before sending — but only once it actually
-        // applies (subtotal 100 EGP or more and 4+ sandwiches in
-        // the cart), so the kitchen knows which one to make;
-        // point at the choice in the prize box instead. While
-        // a condition is unmet the order sends without the
-        // prize and the prize stays valid.
+        // applies (subtotal 100 EGP or more, or 4+ sandwiches
+        // in the cart — either one suffices), so the kitchen
+        // knows which one to make; point at the choice in the
+        // prize box instead. While neither condition is met
+        // the order sends without the prize and the prize
+        // stays valid.
         var wheelNow = activeWheelPrize();
         var wheelNowApplied = wheelPrizeApplies(wheelNow, cartTotals().total);
         if (wheelNowApplied && wheelNow.prize.id === "sandwich" && !wheelNow.sandwichChoice) {
@@ -2996,10 +3017,11 @@
             items: items,
             subtotal: t.total,
             discount: wheelFx.discount,
-            // A pending prize (subtotal below 100 EGP, or
-            // fewer than 4 sandwiches for the sandwich prize)
-            // is not part of this order: no prize, no code sent,
-            // and it stays valid for a later order.
+            // A pending prize (subtotal below 100 EGP — and,
+            // for the sandwich prize, also fewer than 4
+            // sandwiches, since either condition alone would
+            // apply it) is not part of this order: no prize, no
+            // code sent, and it stays valid for a later order.
             prize: wheelApplied ? wheelPrizeText(wheelActive) : "",
             prizeCode: wheelApplied ? (wheelActive.code || "") : "",
             total: t.total - wheelFx.discount + wheelFx.fee,
@@ -3996,19 +4018,16 @@
           // Yesterday's prize is still inside its 24 hours and
           // today's spin is open again.
           wheelResult.textContent = "جايزتك لسه معاك: " + wheelPrizeText({ prize: prize, sandwichChoice: state.sandwichChoice }) +
-            " — هتفضل معاك لحد ما تنتهي مدتها وهتتطبق تلقائيًا على طلبك، وتقدر تلف تاني النهاردة. " + WHEEL_MIN_NOTE + "." +
-            (prize.id === "sandwich" ? " " + WHEEL_SANDWICH_NOTE + "." : "") +
+            " — هتفضل معاك لحد ما تنتهي مدتها وهتتطبق تلقائيًا على طلبك، وتقدر تلف تاني النهاردة. " + wheelConditionNote(prize.id) + "." +
             (prize.id === "sandwich" && !state.sandwichChoice ? " اختار الساندوتش من تحت." : "");
         } else if (!justSpun && !canSpin) {
           // Already spun today: name the prize still theirs.
           wheelResult.textContent = "لفيت قبل كده، وجايزتك: " + wheelPrizeText({ prize: prize, sandwichChoice: state.sandwichChoice }) +
-            " — هتفضل معاك لحد ما تنتهي مدتها وهتتطبق تلقائيًا على طلبك. " + WHEEL_MIN_NOTE + "." +
-            (prize.id === "sandwich" ? " " + WHEEL_SANDWICH_NOTE + "." : "") +
+            " — هتفضل معاك لحد ما تنتهي مدتها وهتتطبق تلقائيًا على طلبك. " + wheelConditionNote(prize.id) + "." +
             (prize.id === "sandwich" && !state.sandwichChoice ? " اختار الساندوتش من تحت." : "");
         } else {
           wheelResult.textContent = prefix + "مبروك! كسبت: " + wheelPrizeText({ prize: prize, sandwichChoice: state.sandwichChoice }) +
-            " — الجايزة هتفضل معاك ٢٤ ساعة وهتتطبق تلقائيًا على طلبك. " + WHEEL_MIN_NOTE + "." +
-            (prize.id === "sandwich" ? " " + WHEEL_SANDWICH_NOTE + "." : "") +
+            " — الجايزة هتفضل معاك ٢٤ ساعة وهتتطبق تلقائيًا على طلبك. " + wheelConditionNote(prize.id) + "." +
             (prize.id === "sandwich" && !state.sandwichChoice ? " اختار الساندوتش من تحت." : "");
         }
         wheelResult.hidden = false;
