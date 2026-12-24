@@ -188,6 +188,16 @@
          beat .btn's inline-flex display. */
       .btn-install { background: #fff; color: var(--red-deep); box-shadow: 0 10px 24px rgba(0,0,0,.3); }
       .btn-install[hidden] { display: none; }
+      /* Push notifications opt-in: same ghost look as طلباتي on the
+         dark hero. Hidden until the script confirms the browser
+         supports Notification + service worker + PushManager; the
+         [hidden] rule must beat .btn's inline-flex display. */
+      .btn-notify { background: rgba(255,247,232,.12); color: var(--hero-ink); border: 1.5px solid rgba(255,179,102,.7); }
+      .btn-notify[hidden] { display: none; }
+      .btn-notify:disabled { opacity: .8; cursor: default; }
+      .btn-notify:disabled:active { transform: none; }
+      .notify-note { margin: 10px auto 0; font-size: .82rem; color: #ecd9ae; font-weight: 600; }
+      .notify-note[hidden] { display: none; }
       .hero-meta {
         margin-top: 11px;
         display: flex; flex-wrap: wrap; gap: 4px 14px;
@@ -1188,6 +1198,11 @@
       }
       @media (min-width: 720px) { .dash-wheel-odds { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
       .dash-wheel-note { color: var(--ink-soft); font-weight: 600; font-size: .88rem; margin: 10px 0 0; }
+      .dash-wheel-notify { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 12px; }
+      .dash-wheel-notify label { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; font-size: .95rem; cursor: pointer; }
+      .dash-wheel-notify input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--red); margin: 0; flex: none; }
+      .dash-wheel-notify-result { color: var(--ink-soft); font-weight: 700; font-size: .92rem; margin: 0; }
+      .dash-wheel-notify-result[hidden] { display: none; }
 
       /* ---------- Footer ---------- */
       footer { margin-top: 48px; background: #120b06; color: #f3e3c2; }
@@ -1234,11 +1249,13 @@
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM9 18H7v-2h2v2zm0-4H7v-2h2v2zm0-4H7V8h2v2zm8 8h-6v-2h6v2zm0-4h-6v-2h6v2zm0-4h-6V8h6v2z"/></svg>
             طلباتي
           </button>
+          <button type="button" class="btn btn-notify" id="notifyBtn" hidden>فعّل الإشعارات 🔔</button>
           <button type="button" class="btn btn-wheel" id="wheelBtn" hidden>
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2.1a7.9 7.9 0 0 1 6.9 4.2h-4.6L12 4.9v-.8zm-1.5.4L8.2 8.3H4.1A7.9 7.9 0 0 1 10.5 4.5zM3.6 9.8h4.3l2.2 2.2H3.6a8 8 0 0 1 0-2.2zm0 3.7h6.5l-2.2 2.2H3.6a8 8 0 0 1 0-2.2zm.5 3.7h4.1l2.3 3.8a7.9 7.9 0 0 1-6.4-3.8zm7.9 3.9v-.8l2.3-3.5h4.6a7.9 7.9 0 0 1-6.9 4.3zm8.4-5.4h-4.3l-2.2-2.2h6.5a8 8 0 0 1 0 2.2zm0-3.7h-6.5l2.2-2.2h4.3a8 8 0 0 1 0 2.2z"/></svg>
             عجلة الحظ
           </button>
         </div>
+        <p class="notify-note" id="notifyNote" hidden>الإشعارات مقفولة من إعدادات المتصفح</p>
         <div class="hero-meta">
           <span>
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>
@@ -1473,6 +1490,11 @@
                 </div>
                 <button type="button" class="btn-refresh" id="wheelToggleBtn">تشغيل العجلة</button>
                 <button type="button" class="btn-refresh ghost" id="wheelSaveBtn">حفظ النسب والمدة</button>
+              </div>
+              <div class="dash-wheel-notify">
+                <label for="wheelNotify"><input id="wheelNotify" type="checkbox" checked /> إشعارات العجلة</label>
+                <button type="button" class="btn-refresh ghost" id="wheelNotifySendBtn">ابعت إشعار دلوقتي</button>
+                <p class="dash-wheel-notify-result" id="wheelNotifyResult" role="status" hidden></p>
               </div>
               <div class="dash-wheel-odds" id="wheelOddsGrid"></div>
               <p class="dash-wheel-note">مجموع نسب الجوائز لازم يكون 100%. الجايزة اللي نسبتها 0% بتظهر في العجلة للتشويق بس محدش بيكسبها. لما تشغّل العجلة بتظهر عند العملاء كلهم، ويوم التشغيل بيتحسب أول يوم، ونهايتها دايمًا آخر اليوم الساعة ١٢ بالليل.</p>
@@ -4309,6 +4331,11 @@
       // during this dashboard entry, never in localStorage, and
       // leaving the dashboard re-locks the section and forgets it.
       var wheelAdminSettings = null;
+      // Enabled state as last loaded from the server (adminGet /
+      // adminSave reply), so turning the wheel on from off can
+      // fire the push notification exactly once per activation.
+      var wheelAdminPrevEnabled = false;
+      var wheelNotifySending = false;
       var wheelAdminBusy = false;
       var wheelAdminPassword = "";
       var wheelAdminUnlocked = false;
@@ -4326,7 +4353,11 @@
         document.querySelectorAll("[data-wheel-odds]").forEach(function (input) {
           odds[input.getAttribute("data-wheel-odds")] = Number(input.value);
         });
-        return { days: parseInt(document.getElementById("wheelDays").value, 10), odds: odds };
+        return {
+          days: parseInt(document.getElementById("wheelDays").value, 10),
+          odds: odds,
+          notifyOnActivate: document.getElementById("wheelNotify").checked
+        };
       }
       function wheelAdminError(msg) {
         var el = document.getElementById("wheelAdminError");
@@ -4349,6 +4380,8 @@
       }
       function renderWheelAdminSettings(settings) {
         wheelAdminSettings = settings;
+        wheelAdminPrevEnabled = !!settings.enabled;
+        document.getElementById("wheelNotify").checked = settings.notifyOnActivate !== false;
         document.getElementById("wheelDays").value = settings.days;
         document.querySelectorAll("[data-wheel-odds]").forEach(function (input) {
           var v = settings.odds ? settings.odds[input.getAttribute("data-wheel-odds")] : "";
@@ -4389,6 +4422,11 @@
         wheelAdminPassword = "";
         wheelAdminUnlocked = false;
         wheelAdminSettings = null;
+        wheelAdminPrevEnabled = false;
+        document.getElementById("wheelNotify").checked = true;
+        document.getElementById("wheelNotifyResult").hidden = true;
+        wheelNotifyArmed = false;
+        document.getElementById("wheelNotifySendBtn").textContent = "ابعت إشعار دلوقتي";
         setWheelAdminBusy(false);
         document.getElementById("wheelAdminPassword").value = "";
         document.getElementById("wheelAdminLock").hidden = false;
@@ -4450,17 +4488,73 @@
         }
         return true;
       }
+      // Push «عجلة الحظ اشتغلت» to every subscribed device via
+      // /api/push; the wheel password authorizes the send. Used
+      // automatically on activation (when إشعارات العجلة is on)
+      // and by the manual «ابعت إشعار دلوقتي» button.
+      function sendWheelNotification() {
+        if (wheelNotifySending || !wheelAdminPassword) return;
+        wheelNotifySending = true;
+        var sendBtn = document.getElementById("wheelNotifySendBtn");
+        var resultEl = document.getElementById("wheelNotifyResult");
+        sendBtn.disabled = true;
+        resultEl.hidden = false;
+        resultEl.textContent = "بيتبعت الإشعار…";
+        fetch("/api/push", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "notifyWheel", password: wheelAdminPassword })
+        }).then(function (res) {
+          return res.json().catch(function () { return null; }).then(function (data) {
+            return { status: res.status, data: data };
+          });
+        }).then(function (r) {
+          wheelNotifySending = false;
+          sendBtn.disabled = false;
+          if (r.data && r.data.ok) {
+            resultEl.textContent = "اتبعت الإشعار لـ " + (r.data.sent || 0) + " جهاز";
+          } else {
+            resultEl.textContent = "تعذر إرسال الإشعار — جرّب تاني.";
+          }
+        }).catch(function () {
+          wheelNotifySending = false;
+          sendBtn.disabled = false;
+          resultEl.textContent = "تعذر إرسال الإشعار — جرّب تاني.";
+        });
+      }
+      // Manual send asks first, in-page: the first tap arms the
+      // button («متأكد؟…»), a second tap within a few seconds
+      // actually sends; otherwise it disarms itself.
+      var wheelNotifyArmed = false;
+      document.getElementById("wheelNotifySendBtn").addEventListener("click", function () {
+        if (!wheelAdminUnlocked || !wheelAdminPassword) return;
+        var btn = this;
+        if (!wheelNotifyArmed) {
+          wheelNotifyArmed = true;
+          btn.textContent = "متأكد؟ ابعت إشعار لكل المشتركين؟";
+          setTimeout(function () {
+            wheelNotifyArmed = false;
+            btn.textContent = "ابعت إشعار دلوقتي";
+          }, 5000);
+          return;
+        }
+        wheelNotifyArmed = false;
+        btn.textContent = "ابعت إشعار دلوقتي";
+        sendWheelNotification();
+      });
       function saveWheelAdmin(enabled) {
         if (wheelAdminBusy || !wheelAdminUnlocked || !wheelAdminPassword) return;
         var inputs = readWheelAdminInputs();
         if (!validWheelAdminInputs(inputs)) return;
+        var wasEnabled = wheelAdminPrevEnabled;
         setWheelAdminBusy(true);
         wheelAdminPost({
           action: "adminSave",
           password: wheelAdminPassword,
           enabled: !!enabled,
           days: inputs.days,
-          odds: inputs.odds
+          odds: inputs.odds,
+          notifyOnActivate: inputs.notifyOnActivate
         }).then(function (r) {
           setWheelAdminBusy(false);
           if (r.status === 401) {
@@ -4474,6 +4568,9 @@
           }
           renderWheelAdminSettings(r.data.settings);
           renderCart();
+          // Fresh activation (off -> on) with إشعارات العجلة on:
+          // notify every subscribed device right away.
+          if (enabled && !wasEnabled && inputs.notifyOnActivate) sendWheelNotification();
         }).catch(function () {
           setWheelAdminBusy(false);
           wheelAdminError("تعذر حفظ إعدادات العجلة — جرّب تاني.");
@@ -4491,6 +4588,85 @@
       document.getElementById("wheelToggleBtn").addEventListener("click", function () {
         saveWheelAdmin(!(wheelAdminSettings && wheelAdminSettings.enabled));
       });
+
+      // ---------- Push notifications opt-in (فعّل الإشعارات) ----------
+      // The customer opts in once from the hero button; the
+      // browser subscription is stored server-side via /api/push
+      // so the owner can notify everyone when the wheel turns on,
+      // even with the menu closed. Only the VAPID public key
+      // ships in the page; the private key stays on the server.
+      var VAPID_PUBLIC_KEY = "BG7vC1_XUdIs2QzbMAFoMHOwk5bpBZGIqs2ShTV6R0e5ELX5RhfJEyYFqsyusJde1mZANWzFijSW9_sogduEtx4";
+      function urlBase64ToUint8Array(base64String) {
+        var padding = "=".repeat((4 - base64String.length % 4) % 4);
+        var base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+        var rawData = window.atob(base64);
+        var outputArray = new Uint8Array(rawData.length);
+        for (var i = 0; i < rawData.length; i++) outputArray[i] = rawData.charCodeAt(i);
+        return outputArray;
+      }
+      var notifyBtn = document.getElementById("notifyBtn");
+      var notifyNote = document.getElementById("notifyNote");
+      var pushSupported = "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+      function postPushSubscription(sub) {
+        return fetch("/api/push", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "subscribe", subscription: sub.toJSON() })
+        }).then(function (res) { return res.ok; }).catch(function () { return false; });
+      }
+      function markNotifyEnabled() {
+        if (!notifyBtn) return;
+        notifyBtn.textContent = "الإشعارات مفعّلة ✓";
+        notifyBtn.disabled = true;
+        notifyBtn.hidden = false;
+        if (notifyNote) notifyNote.hidden = true;
+      }
+      function refreshNotifyBtn() {
+        if (!notifyBtn || !pushSupported) return;
+        if (Notification.permission === "denied") {
+          notifyBtn.hidden = true;
+          if (notifyNote) notifyNote.hidden = false;
+          return;
+        }
+        if (notifyNote) notifyNote.hidden = true;
+        notifyBtn.hidden = false;
+        if (Notification.permission === "granted") {
+          navigator.serviceWorker.ready.then(function (reg) {
+            return reg.pushManager.getSubscription();
+          }).then(function (sub) {
+            if (sub) {
+              markNotifyEnabled();
+              // Re-post on load so the server copy stays fresh
+              // even if the endpoint rotated.
+              postPushSubscription(sub);
+            }
+          }).catch(function () { /* leave the opt-in button as is */ });
+        }
+      }
+      if (notifyBtn && pushSupported) {
+        notifyBtn.addEventListener("click", function () {
+          notifyBtn.disabled = true;
+          Notification.requestPermission().then(function (permission) {
+            if (permission !== "granted") {
+              notifyBtn.disabled = false;
+              refreshNotifyBtn();
+              return null;
+            }
+            return navigator.serviceWorker.ready.then(function (reg) {
+              return reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+              });
+            }).then(function (sub) {
+              return postPushSubscription(sub).then(function (ok) {
+                if (ok) markNotifyEnabled();
+                else notifyBtn.disabled = false;
+              });
+            });
+          }).catch(function () { notifyBtn.disabled = false; });
+        });
+        refreshNotifyBtn();
+      }
 
       // ---------- Install app button (ثبّت التطبيق) ----------
       // The button is hidden by default. It appears only when the
