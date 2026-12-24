@@ -63,7 +63,8 @@ module.exports = async (req, res) => {
         action: 'wheelSaveSettings',
         enabled: !!b.enabled,
         days: Number(b.days) || 3,
-        odds: (b.odds && typeof b.odds === 'object') ? b.odds : {}
+        odds: (b.odds && typeof b.odds === 'object') ? b.odds : {},
+        notifyOnActivate: b.notifyOnActivate !== false
       });
       return res.status(200).json(data);
     }
